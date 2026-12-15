@@ -281,6 +281,23 @@ window.__ModuleLoader__.load({
             } catch (e) { return ''; }
           };
 
+          const openById = (sid) => {
+            if (!sid || typeof sid !== 'string') return;
+            let uw = null;
+            try {
+              uw = (typeof ctx.get === 'function') ? ctx.get('uiWorkspace') : null;
+              if (!uw) uw = ctx.uiWorkspace;
+            } catch (e) { uw = null; }
+            if (uw && typeof uw.openSession === 'function') {
+              try { uw.openSession(sid); return; } catch (e) {}
+            }
+            // 兜底: 与 dsh 网页 open 操作同法 (写当前会话 + 重载)
+            try {
+              window.localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: sid }));
+              window.location.reload();
+            } catch (e) {}
+          };
+
           const cycle = (dir) => {
             fetch(BASE + '/api/dsh/sessions', { cache: 'no-store' })
               .then((r) => r.json())
@@ -302,20 +319,7 @@ window.__ModuleLoader__.load({
                   ? (dir === 'prev' ? recent[recent.length - 1] : recent[0])
                   : recent[(idx + step + recent.length) % recent.length];
                 if (!target || target.id === cur) return;
-                let uw = null;
-                try {
-                  uw = (typeof ctx.get === 'function') ? ctx.get('uiWorkspace') : ctx.uiWorkspace;
-                  if (!uw) uw = ctx.uiWorkspace;
-                } catch (e) { uw = null; }
-                if (uw && typeof uw.openSession === 'function') {
-                  uw.openSession(target.id);
-                } else {
-                  // 兜底: 与 dsh 网页 open 操作同法 (写当前会话 + 重载)
-                  try {
-                    window.localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: target.id }));
-                    window.location.reload();
-                  } catch (e) {}
-                }
+                openById(target.id);
               })
               .catch(() => {});
           };
@@ -332,6 +336,7 @@ window.__ModuleLoader__.load({
               try {
                 const m = JSON.parse(ev.data);
                 if (m && m.type === 'dsh-cycle') cycle(m.dir === 'prev' ? 'prev' : 'next');
+                else if (m && m.type === 'dsh-open' && typeof m.id === 'string' && /^session-/.test(m.id)) openById(m.id);
               } catch (e) {}
             };
             socket.onclose = () => { if (!closing) retryTimer = setTimeout(connect, 5000); };

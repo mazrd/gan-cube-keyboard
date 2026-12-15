@@ -7573,6 +7573,22 @@ const server = http.createServer((req, res) => {
         return;
     }
 
+    // 🎯 切换到指定 DSH 会话 (会话树里每个方块用这个): GET /api/dsh/switch?id=session-...
+    if (req.method === 'GET' && req.url && req.url.indexOf('/api/dsh/switch') === 0) {
+        let sid = '';
+        try { sid = new URL(req.url, 'http://x').searchParams.get('id') || ''; } catch (e) {}
+        if (!/^session-[0-9a-f-]+$/i.test(sid)) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+            res.end(JSON.stringify({ ok: false, error: 'bad session id' }));
+            return;
+        }
+        broadcast({ type: 'dsh-open', id: sid });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ ok: true, id: sid, answer: '✓ 已切换会话' }));
+        console.log('[DSH-SWITCH] → ' + sid);
+        return;
+    }
+
     // 🔁 DSH 会话循环切换 (上一个 / 下一个): 广播给 DSH 客户端插件, 由它调 uiWorkspace.openSession()
     //    GET /api/dsh/cycle?dir=prev|next
     if (req.method === 'GET' && req.url && req.url.indexOf('/api/dsh/cycle') === 0) {
