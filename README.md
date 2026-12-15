@@ -51,8 +51,14 @@ cd gan3d-1.1
 `gan3d-dsh-plugin/` 只负责「在右侧边栏显示控制页 + 自动拉起/回收本地服务」，**不包含魔方键盘本体**。
 
 1. 先把本仓库的 `gan3d-1.1/` 放到本机某个目录（例如 `D:\gan3d-1.1`）；
-2. 安装插件（本地 link 或打包），在插件配置里把 **`cubeDir` 设为该目录的绝对路径**（必填）；
-3. 可选：`startBle: true` 让插件顺带启动 BLE 监听；默认关闭，建议用启动脚本。
+2. 安装插件——**不需要 npm 账号**，直接从 GitHub 安装（插件在本仓库的 monorepo 子目录里）：
+   ```bash
+   dsh plugin --profile <你的profile> add "github:mazrd/gan-cube-keyboard#main&path:/gan3d-dsh-plugin"
+   ```
+   （PowerShell 里要给整个参数加引号，`&` 是它的特殊字符；也可以在 DSH 桌面端「设置 → 插件」里从 GitHub 添加）
+   或本地 link 安装（开发用）：在 profile 的 `package.json` 里加 `"@local/gan-cube-keyboard": "link:<本仓库路径>/gan3d-dsh-plugin"`。
+3. 在插件配置里把 **`cubeDir` 设为 `gan3d-1.1` 的绝对路径**（必填）；
+4. 可选：`startBle: true` 让插件顺带启动 BLE 监听；默认关闭，建议用启动脚本。
 
 插件详情见 [`gan3d-dsh-plugin/docs/DETAIL.md`](gan3d-dsh-plugin/docs/DETAIL.md)。
 
