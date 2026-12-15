@@ -1,0 +1,294 @@
+{
+  "label": "💬 DSH 常用提示词",
+  "tree": {
+    "meta": {
+      "label": "💬 DSH 常用提示词",
+      "kind": "root"
+    },
+    "faces": {
+      "U": [
+        {
+          "type": "action",
+          "label": "▶ 继续",
+          "action": "继续完成你上一条没做完的部分"
+        },
+        {
+          "type": "action",
+          "label": "🔍 更详细",
+          "action": "把上一条回复展开讲得更详细, 多给例子"
+        },
+        {
+          "type": "action",
+          "label": "✂ 精简",
+          "action": "把上一条回复压缩到一半长度, 只留结论和关键步骤"
+        },
+        {
+          "type": "action",
+          "label": "📝 总结",
+          "action": "用中文分条总结本会话到目前为止的结论"
+        },
+        {
+          "type": "action",
+          "label": "📋 转清单",
+          "action": "把上一条回复整理成可执行的步骤清单"
+        },
+        {
+          "type": "action",
+          "label": "🌐 翻英文",
+          "action": "把上一条回复翻译成英文"
+        },
+        {
+          "type": "action",
+          "label": "💬 换说法",
+          "action": "换个更通俗的说法重新解释上一条"
+        },
+        {
+          "type": "action",
+          "label": "❓ 先问我",
+          "action": "先问我三个关键问题再动手, 不要猜"
+        },
+        {
+          "type": "action",
+          "label": "⚖ 举例反例",
+          "action": "举两个相反做法的反例, 说明为什么不好"
+        }
+      ],
+      "D": [
+        {
+          "type": "action",
+          "label": "👀 先读再改",
+          "action": "先读相关文件再动手, 不要凭印象改"
+        },
+        {
+          "type": "action",
+          "label": "🎯 只要根因",
+          "action": "只定位根因, 先别改代码, 给出证据"
+        },
+        {
+          "type": "action",
+          "label": "🔬 最小复现",
+          "action": "给出最小复现步骤和判据"
+        },
+        {
+          "type": "action",
+          "label": "🪡 最小改动",
+          "action": "用最小改动修复, 不要顺手重构"
+        },
+        {
+          "type": "action",
+          "label": "🧪 加日志验证",
+          "action": "加上临时日志来证明判断, 验证完再删"
+        },
+        {
+          "type": "action",
+          "label": "📛 解释报错",
+          "action": "解释这段报错的含义和可能的三种原因"
+        },
+        {
+          "type": "action",
+          "label": "🧭 评估影响面",
+          "action": "评估这个改动的影响面, 列出会受影响的调用方"
+        },
+        {
+          "type": "action",
+          "label": "↩ 回滚方案",
+          "action": "给出回滚方案和回滚判据"
+        },
+        {
+          "type": "action",
+          "label": "🚫 别猜",
+          "action": "别猜, 直接去查代码或日志, 拿事实说话"
+        }
+      ],
+      "F": [
+        {
+          "type": "action",
+          "label": "🔎 审阅改动",
+          "action": "审阅我刚才的改动, 指出问题和风险"
+        },
+        {
+          "type": "action",
+          "label": "🎨 统一风格",
+          "action": "按项目现有风格统一这段代码"
+        },
+        {
+          "type": "action",
+          "label": "🧩 抽公共",
+          "action": "找出重复逻辑并抽成公共函数"
+        },
+        {
+          "type": "action",
+          "label": "📝 补注释",
+          "action": "给关键逻辑补上中文注释, 说明为什么这么做"
+        },
+        {
+          "type": "action",
+          "label": "📄 写文档",
+          "action": "把这次修改写成文档追加到现有调试文档末尾"
+        },
+        {
+          "type": "action",
+          "label": "🪦 找死代码",
+          "action": "找出这段范围内的死代码并列出依据"
+        },
+        {
+          "type": "action",
+          "label": "⚡ 性能优化",
+          "action": "分析这里的性能瓶颈并给出优化方案"
+        },
+        {
+          "type": "action",
+          "label": "🛡 补错误处理",
+          "action": "补齐错误处理和边界情况"
+        },
+        {
+          "type": "action",
+          "label": "✅ 补测试",
+          "action": "为这个函数补单元测试或自测脚本"
+        }
+      ],
+      "B": [
+        {
+          "type": "action",
+          "label": "🧾 全面自检",
+          "action": "基于上面所有问题做一遍全面自检, 逐条给 PASS 或 FAIL"
+        },
+        {
+          "type": "action",
+          "label": "📊 要证据",
+          "action": "别只说做完了, 给出可核对的证据和数据"
+        },
+        {
+          "type": "action",
+          "label": "🙋 我怎么验",
+          "action": "告诉我该怎么自己验证, 给具体步骤"
+        },
+        {
+          "type": "action",
+          "label": "🧪 边界情况",
+          "action": "列出这个改动的边界情况并逐条测"
+        },
+        {
+          "type": "action",
+          "label": "🔁 回归清单",
+          "action": "列出回归清单, 说明每项怎么测"
+        },
+        {
+          "type": "action",
+          "label": "🚑 失败预案",
+          "action": "如果验证失败, 分别按这几种情况处理"
+        },
+        {
+          "type": "action",
+          "label": "📈 数据对比",
+          "action": "给出前后对比的数据, 不要用形容词"
+        },
+        {
+          "type": "action",
+          "label": "🔧 可复跑脚本",
+          "action": "把验证命令整理成一个可复跑的脚本"
+        },
+        {
+          "type": "action",
+          "label": "📦 交付检查单",
+          "action": "交付前按检查单过一遍, 列出未闭环项"
+        }
+      ],
+      "R": [
+        {
+          "type": "action",
+          "label": "📖 先读文件",
+          "action": "先读我引用的文件, 再回答"
+        },
+        {
+          "type": "action",
+          "label": "🧠 总结上文",
+          "action": "总结上文的关键结论和我做过的决定"
+        },
+        {
+          "type": "action",
+          "label": "📌 列待办",
+          "action": "把还剩的待办列出来并排优先级"
+        },
+        {
+          "type": "action",
+          "label": "🪓 拆任务",
+          "action": "把这个需求拆成可独立验证的子任务"
+        },
+        {
+          "type": "action",
+          "label": "🤝 写交接",
+          "action": "写一份交接摘要, 让新会话不用读历史就能接手"
+        },
+        {
+          "type": "action",
+          "label": "📁 项目目录",
+          "action": "当前项目目录和关键文件分别是什么"
+        },
+        {
+          "type": "action",
+          "label": "🚀 启动命令",
+          "action": "这个项目的启动命令和停止命令是什么"
+        },
+        {
+          "type": "action",
+          "label": "🔗 字段溯源",
+          "action": "这个字段是在哪里定义和被谁读取的"
+        },
+        {
+          "type": "action",
+          "label": "🕸 依赖关系",
+          "action": "画出这次改动涉及的文件依赖关系"
+        }
+      ],
+      "L": [
+        {
+          "type": "action",
+          "label": "🧩 插件状态",
+          "action": "检查魔方键盘插件是否启用并说明证据"
+        },
+        {
+          "type": "action",
+          "label": "🏗 生成插件",
+          "action": "按 DSH 插件规范生成一个侧边栏插件"
+        },
+        {
+          "type": "action",
+          "label": "🗂 查会话记录",
+          "action": "去会话目录找最近的记录并总结"
+        },
+        {
+          "type": "action",
+          "label": "🔄 要不要刷新",
+          "action": "说明这次改动要不要刷新页面或重启 DSH"
+        },
+        {
+          "type": "action",
+          "label": "📋 常用命令",
+          "action": "列出这个项目最常用的十条命令"
+        },
+        {
+          "type": "action",
+          "label": "🩺 服务状态",
+          "action": "查一下 8765 服务和魔方连接状态"
+        },
+        {
+          "type": "action",
+          "label": "🔌 端口占用",
+          "action": "查端口占用并给出释放办法"
+        },
+        {
+          "type": "action",
+          "label": "📜 日志位置",
+          "action": "日志文件都在哪, 怎么看最近的错误"
+        },
+        {
+          "type": "action",
+          "label": "⚙ 可调参数",
+          "action": "列出 config.json 里可调的参数和默认值"
+        }
+      ]
+    }
+  },
+  "ts": 1797236016389
+}

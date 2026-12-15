@@ -1,0 +1,293 @@
+{
+  "file": "exports/dsh-commands.json",
+  "tree": {
+    "meta": {
+      "label": "⌨ DSH 常用命令",
+      "kind": "root"
+    },
+    "faces": {
+      "U": [
+        {
+          "type": "action",
+          "label": "/status",
+          "action": "curl.exe -s http://127.0.0.1:8765/status"
+        },
+        {
+          "type": "action",
+          "label": "/ble-status",
+          "action": "curl.exe -s http://127.0.0.1:8765/ble-status"
+        },
+        {
+          "type": "action",
+          "label": "/nav-partial",
+          "action": "curl.exe -s http://127.0.0.1:8765/nav-partial"
+        },
+        {
+          "type": "action",
+          "label": "/api/trees",
+          "action": "curl.exe -s http://127.0.0.1:8765/api/trees"
+        },
+        {
+          "type": "action",
+          "label": "/nav-stream",
+          "action": "curl.exe -s http://127.0.0.1:8765/nav-stream"
+        },
+        {
+          "type": "action",
+          "label": "端口在听?",
+          "action": "Test-NetConnection 127.0.0.1 -Port 8765 -InformationLevel Quiet"
+        },
+        {
+          "type": "action",
+          "label": "接口批量连通",
+          "action": "foreach($u in @('/status','/ble-status','/nav-partial','/api/trees')){ \"$u => \" + (Invoke-WebRequest ('http://127.0.0.1:8765'+$u) -UseBasicParsing -TimeoutSec 5).StatusCode }"
+        },
+        {
+          "type": "action",
+          "label": "前端资源 200",
+          "action": "Invoke-WebRequest http://127.0.0.1:8765/binder.html -UseBasicParsing | % { [regex]::Matches($_.Content,'src=\"([^\"]+)\"') | % { $_.Groups[1].Value } } | Sort-Object -Unique"
+        },
+        {
+          "type": "action",
+          "label": "服务进程",
+          "action": "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ? { $_.CommandLine -match 'server\\.js' } | Select ProcessId,CommandLine"
+        }
+      ],
+      "D": [
+        {
+          "type": "action",
+          "label": "BLE 进程",
+          "action": "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | ? { $_.CommandLine -match 'gan-ble\\.py' } | Select ProcessId,CommandLine"
+        },
+        {
+          "type": "action",
+          "label": "杀 server",
+          "action": "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ? { $_.CommandLine -match 'server\\.js' } | % { Stop-Process -Id $_.ProcessId -Force }"
+        },
+        {
+          "type": "action",
+          "label": "起 server",
+          "action": "Start-Process node -ArgumentList 'server.js' -WorkingDirectory '<项目目录>' -WindowStyle Hidden"
+        },
+        {
+          "type": "action",
+          "label": "起 BLE 监听",
+          "action": "Start-Process python -ArgumentList '-u','gan-ble.py','AA:BB:CC:DD:EE:FF' -WorkingDirectory '<项目目录>' -WindowStyle Hidden"
+        },
+        {
+          "type": "action",
+          "label": "重启 server",
+          "action": "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ? { $_.CommandLine -match 'server\\.js' } | % { Stop-Process -Id $_.ProcessId -Force }; Start-Sleep -Milliseconds 900; Start-Process node -ArgumentList 'server.js' -WorkingDirectory '<项目目录>' -WindowStyle Hidden"
+        },
+        {
+          "type": "action",
+          "label": "端口占用进程",
+          "action": "Get-NetTCPConnection -LocalPort 8765 -ErrorAction SilentlyContinue | Select LocalPort,State,OwningProcess"
+        },
+        {
+          "type": "action",
+          "label": "node/python 总览",
+          "action": "Get-Process node,python -ErrorAction SilentlyContinue | Select Id,ProcessName,StartTime"
+        },
+        {
+          "type": "action",
+          "label": "杀调试浏览器",
+          "action": "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | ? { $_.CommandLine -match 'remote-debugging-port=9222' } | % { Stop-Process -Id $_.ProcessId -Force }"
+        },
+        {
+          "type": "action",
+          "label": "重启 BLE",
+          "action": "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | ? { $_.CommandLine -match 'gan-ble\\.py' } | % { Stop-Process -Id $_.ProcessId -Force }; Start-Sleep 1; Start-Process python -ArgumentList '-u','gan-ble.py','AA:BB:CC:DD:EE:FF' -WorkingDirectory '<项目目录>' -WindowStyle Hidden"
+        }
+      ],
+      "F": [
+        {
+          "type": "action",
+          "label": "语法 server",
+          "action": "node --check server.js"
+        },
+        {
+          "type": "action",
+          "label": "语法 全量",
+          "action": "foreach($f in @('server.js','lib\\binder\\cube3d.js','lib\\binder\\init.js','lib\\binder\\nav2d.js','lib\\binder\\selfheal.js')){ node --check $f; if($LASTEXITCODE -eq 0){ \"OK  $f\" } else { \"FAIL $f\" } }"
+        },
+        {
+          "type": "action",
+          "label": "打开页面",
+          "action": "start http://127.0.0.1:8765/binder.html"
+        },
+        {
+          "type": "action",
+          "label": "打开带调试",
+          "action": "start http://127.0.0.1:8765/binder.html?cubedbg=1"
+        },
+        {
+          "type": "action",
+          "label": "打开自测台",
+          "action": "start http://127.0.0.1:8765/tools/focus-relay-test.html"
+        },
+        {
+          "type": "action",
+          "label": "列所有路由",
+          "action": "Select-String -Path server.js -Pattern \"'/api/[a-z-]+\" -AllMatches | % { $_.Matches.Value } | Sort-Object -Unique"
+        },
+        {
+          "type": "action",
+          "label": "行数统计",
+          "action": "Get-ChildItem server.js,lib\\binder\\*.js | % { '{0,-28} {1}' -f $_.Name,(Get-Content $_.FullName).Count }"
+        },
+        {
+          "type": "action",
+          "label": "找函数定义",
+          "action": "Select-String -Path server.js -Pattern '^function ' | % { $_.Line.Trim() }"
+        },
+        {
+          "type": "action",
+          "label": "找路由实现",
+          "action": "Select-String -Path server.js -Pattern \"'/nav-partial'\" -Context 0,10"
+        }
+      ],
+      "B": [
+        {
+          "type": "action",
+          "label": "起 headless CDP",
+          "action": "Start-Process 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe' -ArgumentList '--headless=new','--remote-debugging-port=9222','--user-data-dir=' + $env:TEMP + '\\edge-cdp-1','--disable-gpu','about:blank' -WindowStyle Hidden"
+        },
+        {
+          "type": "action",
+          "label": "列 CDP targets",
+          "action": "Invoke-RestMethod http://127.0.0.1:9222/json/list | Select type,id,url"
+        },
+        {
+          "type": "action",
+          "label": "新建 CDP 页面",
+          "action": "Invoke-WebRequest ('http://127.0.0.1:9222/json/new?' + [uri]::EscapeDataString('http://127.0.0.1:8765/binder.html')) -Method Put -UseBasicParsing | % Content"
+        },
+        {
+          "type": "action",
+          "label": "服务日志尾部",
+          "action": "Get-Content (Join-Path $env:TEMP 'gan3d-server.log') -Tail 50"
+        },
+        {
+          "type": "action",
+          "label": "BLE 日志尾部",
+          "action": "Get-Content (Join-Path $env:TEMP 'gan-ble.log') -Tail 40"
+        },
+        {
+          "type": "action",
+          "label": "一行 JSON 探针",
+          "action": "node -e \"require('http').get('http://127.0.0.1:8765/nav-partial',r=>{let d='';r.on('data',c=>d+=c);r.on('end',()=>console.log(d))})\""
+        },
+        {
+          "type": "action",
+          "label": "查 BOM",
+          "action": "node -e \"const b=require('fs').readFileSync('config.json');console.log('BOM='+(b[0]===0xEF))\" "
+        },
+        {
+          "type": "action",
+          "label": "POST 探针",
+          "action": "node -e \"const h=require('http');const b=JSON.stringify({ms:1500});const r=h.request({host:'127.0.0.1',port:8765,path:'/nav-partial',method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)}},s=>{let d='';s.on('data',c=>d+=c);s.on('end',()=>console.log(d))});r.end(b)\""
+        },
+        {
+          "type": "action",
+          "label": "清理临时脚本",
+          "action": "Get-ChildItem $env:TEMP -Filter 'gan-*.py' -File -ErrorAction SilentlyContinue | Remove-Item -Force"
+        }
+      ],
+      "R": [
+        {
+          "type": "action",
+          "label": "读 config",
+          "action": "Get-Content config.json -Raw -Encoding UTF8"
+        },
+        {
+          "type": "action",
+          "label": "config 关键字段",
+          "action": "node -e \"const c=require('./config.json');console.log(JSON.stringify({navPartialMs:c.navPartialMs,navStreamMode:c.navStreamMode,mac:c.mac,gestures:c.gestures.length},null,2))\""
+        },
+        {
+          "type": "action",
+          "label": "写 config(无 BOM)",
+          "action": "node -e \"const fs=require('fs');let r=fs.readFileSync('config.json','utf8');if(r.charCodeAt(0)===0xFEFF)r=r.slice(1);const c=JSON.parse(r);c.navPartialMs=1500;fs.writeFileSync('config.json',JSON.stringify(c,null,2))\""
+        },
+        {
+          "type": "action",
+          "label": "列树文件",
+          "action": "Get-ChildItem exports -Filter '*.json' -File | Select Name,Length,LastWriteTime"
+        },
+        {
+          "type": "action",
+          "label": "备份 config",
+          "action": "Copy-Item config.json ('config.json.bak-' + (Get-Date -Format yyyyMMdd-HHmmss)) -Force"
+        },
+        {
+          "type": "action",
+          "label": "树文件块数",
+          "action": "node -e \"const fs=require('fs');for(const f of fs.readdirSync('exports').filter(x=>x.endsWith('.json'))){try{const o=JSON.parse(fs.readFileSync('exports/'+f,'utf8'));const t=o.tree||o;let n=0;for(const k of ['U','D','F','B','R','L'])n+=(t.faces[k]||[]).length;console.log(f,n)}catch(e){}}\""
+        },
+        {
+          "type": "action",
+          "label": "文档尾部",
+          "action": "Get-Content docs\\debug-windows.md -Tail 40"
+        },
+        {
+          "type": "action",
+          "label": "找文件",
+          "action": "Get-ChildItem -Recurse -Filter '*.js' -File | Where-Object { $_.FullName -notmatch 'node_modules' } | Select-Object -First 40 FullName"
+        },
+        {
+          "type": "action",
+          "label": "磁盘占用",
+          "action": "Get-ChildItem -Recurse -File | Measure-Object Length -Sum | % { '{0:N1} MB' -f ($_.Sum/1MB) }"
+        }
+      ],
+      "L": [
+        {
+          "type": "action",
+          "label": "会话目录",
+          "action": "Get-ChildItem (Join-Path $env:USERPROFILE '.dsh\\sessions') | Select Name,LastWriteTime"
+        },
+        {
+          "type": "action",
+          "label": "最近会话文件",
+          "action": "Get-ChildItem (Join-Path $env:USERPROFILE '.dsh\\sessions') -Recurse -File | Sort LastWriteTime -Desc | Select -First 5 FullName,Length"
+        },
+        {
+          "type": "action",
+          "label": "插件目录",
+          "action": "Get-ChildItem '<插件目录>' | Select Name,Length,LastWriteTime"
+        },
+        {
+          "type": "action",
+          "label": "插件语法检查",
+          "action": "node --check '<插件目录>\\client.js'; node --check '<插件目录>\\index.js'"
+        },
+        {
+          "type": "action",
+          "label": "解压会话 zstd",
+          "action": "node -e \"const z=require('zlib'),f=require('fs');const b=f.readFileSync(process.argv[1]);const M=Buffer.from([0x28,0xb5,0x2f,0xfd]);const p=[];for(let i=0;i+4<=b.length;i++){if(b[i]===M[0]&&b[i+1]===M[1]&&b[i+2]===M[2]&&b[i+3]===M[3]){try{const o=z.zstdDecompressSync(b.subarray(i));if(o.length)p.push(o)}catch(e){}}}f.writeFileSync('session.jsonl',Buffer.concat(p));console.log('ok')\" -- <会话.zstd 路径>"
+        },
+        {
+          "type": "action",
+          "label": "打开 GUI",
+          "action": "start http://127.0.0.1:52824"
+        },
+        {
+          "type": "action",
+          "label": "profile 目录",
+          "action": "Get-ChildItem (Join-Path $env:USERPROFILE '.dsh') | Select Name"
+        },
+        {
+          "type": "action",
+          "label": "插件包清单",
+          "action": "Get-Content '<插件目录>\\package.json' -Raw"
+        },
+        {
+          "type": "action",
+          "label": "DSH 版本",
+          "action": "Get-Content \"$env:LOCALAPPDATA\\Programs\\DeepSeek Harness\\resources\\app.asar\\dsh\\package.json\" -Raw -ErrorAction SilentlyContinue | Select-Object -First 1"
+        }
+      ]
+    }
+  }
+}

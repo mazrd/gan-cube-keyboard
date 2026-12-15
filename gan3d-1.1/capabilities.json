@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "note": "一切皆方块: 每个 group 在树上是一个可下钻的方块; 叶子方块的 action 决定执行后端 (文本 / 按键 / !脚本 / /api / #goto: / #sound: / __内部操作__)",
+  "groups": [
+    {
+      "id": "tools",
+      "label": "⚙ 功能",
+      "kind": "items",
+      "items": [
+        {
+          "label": "🧩 建子体",
+          "action": "__mksub__",
+          "desc": "给目标方块建子体并进入"
+        },
+        {
+          "label": "📋 拷贝当前块",
+          "action": "__copy__",
+          "desc": "当前选中块(含全部子体)深拷贝到剪贴板"
+        },
+        {
+          "label": "📋 粘贴到当前块",
+          "action": "__paste__",
+          "desc": "剪贴板内容粘贴到当前块(可多次粘贴, 互不影响)"
+        },
+        {
+          "label": "🔗 链接到标记",
+          "action": "__mklink__",
+          "desc": "目标方块 → 标记位置 (R'R+8 标记)"
+        },
+        {
+          "label": "🎤 附加行为",
+          "action": "__addact__",
+          "desc": "输入脚本/API 写到目标方块"
+        },
+        {
+          "label": "📦 发送信息包",
+          "action": "#package",
+          "desc": "当前方块+全部子体 → 打包发给 Agent (手势 LL+UD)；端点见 config.agentPackage"
+        },
+        {
+          "label": "📄 文件取词",
+          "action": "/api/vocab/from-file",
+          "desc": "输入文件路径 → 提取词汇写成当前方块的子体 (下钻选词即输入, 无需手动输入)"
+        },
+        {
+          "label": "📦 预览信息包",
+          "action": "#package:preview",
+          "desc": "只生成信息包并弹提示，不发送"
+        },
+        {
+          "label": "🗂 文件预置",
+          "action": "/preset/files",
+          "desc": "子体=文件表实时投影; 进组选文件 RR'1=挂载可编辑新3D树"
+        },
+        {
+          "label": "📖 词汇预置",
+          "action": "/preset/vocab",
+          "desc": "子体=词汇表分组; LL+4 标记目标 + LL+5 交换拾取"
+        },
+        {
+          "label": "⚡ 能力预置",
+          "action": "/preset/caps",
+          "desc": "子体=能力库(音效/图片/脚本/API)"
+        },
+        {
+          "label": "⌨ 快捷键预置",
+          "action": "/preset/keys",
+          "desc": "子体=动作库(config.gestures)实时投影; 编辑走绑定模式/RR'8"
+        },
+        {
+          "label": "🔧 命令预置",
+          "action": "/preset/cmds",
+          "desc": "子体=commands.json 命令注册表; 块=__cmd:原子序列(与手势同路径回放)"
+        },
+        {
+          "label": "🔢 变量预置",
+          "action": "/preset/vars",
+          "desc": "子体=变量表(时间/系统/自定义); 动作文本支持 {time} 等插值"
+        },
+        {
+          "label": "📜 规则预置",
+          "action": "/preset/rules",
+          "desc": "子体=规则表(rules.json); 执行=运行规则; 规则可定义新动作/新预置 (自举)"
+        },
+        {
+          "label": "λ 函数预置",
+          "action": "/preset/fns",
+          "desc": "子体=defun的函数(cube-init.el/运行中定义); 执行=#fn:名字 (函数即方块)"
+        },
+        {
+          "label": "🤖 问 pi agent",
+          "action": "__piask__",
+          "desc": "弹输入框问 pi (有标记信息包时自动附上); 回答写成 L2 子树"
+        },
+        {
+          "label": "📄 阅读器",
+          "action": "__pager__",
+          "desc": "打开分页阅读器 (Agent 回答一次一屏); 打开期间魔方=翻页手势"
+        },
+        {
+          "label": "🧊 3D树预置",
+          "action": "/preset/tree",
+          "desc": "跳转型方块: 执行=回主3D树根 (同 LL'+1)"
+        },
+        {
+          "label": "🌳 新3D树预置",
+          "action": "/preset/newtree",
+          "desc": "跳转型方块: 执行=挂载/回新3D树 (同 LL'+2)"
+        },
+        {
+          "label": "🎮 动作模式",
+          "action": "__mode:action__",
+          "desc": "切到动作模式"
+        },
+        {
+          "label": "📖 词汇模式",
+          "action": "__mode:vocab__",
+          "desc": "切到策略/词汇模式"
+        },
+        {
+          "label": "⌨️ Emacs 模式",
+          "action": "__mode:emacs__",
+          "desc": "切到 Emacs 模式"
+        },
+        {
+          "label": "🖱 交互模式",
+          "action": "__mode:interact__",
+          "desc": "切到交互模式"
+        },
+        {
+          "label": "📥 导入XLSX",
+          "action": "/api/file/import-xlsx",
+          "desc": "输入 .xlsx 路径 (裸文件名会先在项目 xlsx/ 目录里找) → 转成方块树并登记文件表; 导出走文件树手势 UU'UU' 存到同一目录"
+        },
+        {
+          "label": "🧩 工作区(切换)",
+          "action": "__work__",
+          "desc": "进入/退出工作区 (同 R'R+7): 存放功能不同但常一起用的方块; 编辑自动存 workspace.json"
+        },
+        {
+          "label": "⟲ 返回上个链接",
+          "action": "__linkback__",
+          "desc": "回退到上一个通过链接跳转来的方块 (回到链接所在层) — 同 L'L'L'L' 和弦"
+        },
+        {
+          "label": "🧩 一键整合",
+          "action": "__integrate__",
+          "desc": "把【当前面上的其他方块】移动为选中方块的子体 (同 DD'+1 和弦) — 把散落方块收成层级"
+        },
+        {
+          "label": "✂️ 一键分离",
+          "action": "__split__",
+          "desc": "把【选中方块的子体】散回当前面的空槽 (同 DD'+2 和弦) — 整合的逆操作"
+        }
+      ]
+    },
+    {
+      "id": "sounds",
+      "label": "🔊 音效库",
+      "kind": "sounds"
+    },
+    {
+      "id": "images",
+      "label": "🖼 图库",
+      "kind": "images"
+    },
+    {
+      "id": "scripts",
+      "label": "📜 脚本库",
+      "kind": "scripts",
+      "dir": "shell",
+      "ext": "sh"
+    },
+    {
+      "id": "files",
+      "label": "📁 文件表",
+      "kind": "files"
+    },
+    {
+      "id": "apis",
+      "label": "🌐 API",
+      "kind": "items",
+      "items": [
+        {
+          "label": "🖥 Emacs 缓冲区",
+          "action": "/api/emacs/buffers",
+          "desc": "列出 Emacs buffers"
+        },
+        {
+          "label": "🖥 Emacs 窗口",
+          "action": "/api/emacs/windows",
+          "desc": "列出 Emacs windows"
+        },
+        {
+          "label": "💬 DSH 会话",
+          "action": "/api/dsh/sessions",
+          "desc": "列出 DeepSeek Harness 会话"
+        },
+        {
+          "label": "🌐 浏览器标签",
+          "action": "/api/browser/tabs",
+          "desc": "列出 Chrome 标签页"
+        }
+      ]
+    }
+  ]
+}

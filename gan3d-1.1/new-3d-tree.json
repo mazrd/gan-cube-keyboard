@@ -1,0 +1,249 @@
+{
+  "file": "exports/prompts-1.json",
+  "tree": {
+    "meta": {
+      "label": "📝 提示词-通用",
+      "kind": "root"
+    },
+    "faces": {
+      "U": [
+        {
+          "type": "action",
+          "label": "📝 总结要点",
+          "action": "总结本会话的要点, 用中文分条输出"
+        },
+        {
+          "type": "action",
+          "label": "📝 翻译成英文",
+          "action": "把本会话最后一条回复翻译成英文"
+        },
+        {
+          "type": "action",
+          "label": "📝 继续",
+          "action": "继续完成你上一条未完成的内容"
+        },
+        {
+          "type": "action",
+          "label": "📝 更详细",
+          "action": "把上一条回复展开讲得更详细"
+        },
+        {
+          "type": "action",
+          "label": "📝 换个说法",
+          "action": "换个更通俗的说法重新解释上一条回复"
+        },
+        {
+          "type": "action",
+          "label": "📝 列步骤",
+          "action": "把上一条回复整理成可执行的步骤清单"
+        },
+        {
+          "type": "action",
+          "label": "📝 表格化",
+          "action": "把上一条回复的关键信息整理成表格"
+        },
+        {
+          "type": "action",
+          "label": "📝 找风险",
+          "action": "指出上一条方案里的风险和遗漏"
+        },
+        {
+          "type": "action",
+          "label": "📝 一句话",
+          "action": "用一句话概括本会话的结论"
+        }
+      ],
+      "D": [
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        }
+      ],
+      "F": [
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        }
+      ],
+      "B": [
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        }
+      ],
+      "R": [
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        }
+      ],
+      "L": [
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        },
+        {
+          "type": "empty",
+          "label": ""
+        }
+      ]
+    }
+  },
+  "ts": 1791403249813
+}

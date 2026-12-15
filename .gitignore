@@ -1,0 +1,41 @@
+# ─────────────────────────────────────────────
+# GAN 魔方键盘 + DSH 插件 —— 忽略规则
+# ─────────────────────────────────────────────
+
+# 备份 / 临时文件
+*.bak-*
+*.windows-bak
+*.orig
+*~
+*.tmp
+*.log
+
+# 依赖与运行时缓存
+node_modules/
+__pycache__/
+*.pyc
+.cache/
+buffers-cache/
+
+# 体积大的调试截图
+/gan3d-1.1/docs/cdp/
+
+# 运行时自动生成的树快照
+/exports/cube-tree.bak-*.json
+/exports/panic-tree-*.json
+/gan3d-1.1/exports/cube-tree.bak-*.json
+/gan3d-1.1/exports/panic-tree-*.json
+/gan3d-1.1/exports/.trash/
+/exports/.trash/
+
+# 运行时状态 / 个人数据 (不进版本库)
+/gan3d-1.1/cube-tree.json
+/gan3d-1.1/vocab-usage.json
+/gan3d-1.1/buffers-state.json
+/gan3d-1.1/workspace.json
+/gan3d-1.1/vocab-table.xlsx
+/gan3d-1.1/vocab-table.csv
+# exports = 用户树文件: 默认忽略, 只保留随项目发布的两个
+/gan3d-1.1/exports/*
+!/gan3d-1.1/exports/dsh-prompts.json
+!/gan3d-1.1/exports/dsh-commands.json

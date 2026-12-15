@@ -1,0 +1,58 @@
+[
+  {
+    "id": "demo-gradient",
+    "name": "渐变 蓝紫",
+    "ext": ".svg",
+    "pre": true,
+    "ts": 1790801346084
+  },
+  {
+    "id": "demo-sunset",
+    "name": "日落 暖色",
+    "ext": ".svg",
+    "pre": true,
+    "ts": 1790801346084
+  },
+  {
+    "id": "demo-grid",
+    "name": "网格 科技",
+    "ext": ".svg",
+    "pre": true,
+    "ts": 1790801346084
+  },
+  {
+    "id": "demo-checker",
+    "name": "棋盘 黑白",
+    "ext": ".svg",
+    "pre": true,
+    "ts": 1790801346084
+  },
+  {
+    "id": "demo-alert",
+    "name": "警示 红黑",
+    "ext": ".svg",
+    "pre": true,
+    "ts": 1790801346084
+  },
+  {
+    "id": "demo-info",
+    "name": "信息 蓝白",
+    "ext": ".svg",
+    "pre": true,
+    "ts": 1790801346084
+  },
+  {
+    "id": "demo-terminal",
+    "name": "终端 绿字",
+    "ext": ".svg",
+    "pre": true,
+    "ts": 1790801346084
+  },
+  {
+    "id": "demo-photo",
+    "name": "照片 占位",
+    "ext": ".svg",
+    "pre": true,
+    "ts": 1790801346084
+  }
+]

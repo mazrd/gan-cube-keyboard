@@ -1,0 +1,83 @@
+{
+  "dynamic": [
+    {
+      "group": "时间",
+      "label": "🕐 当前时间",
+      "key": "time"
+    },
+    {
+      "group": "时间",
+      "label": "📅 今天日期",
+      "key": "date"
+    },
+    {
+      "group": "时间",
+      "label": "🕓 日期时间",
+      "key": "datetime"
+    },
+    {
+      "group": "时间",
+      "label": "📆 星期几",
+      "key": "weekday"
+    },
+    {
+      "group": "时间",
+      "label": "🗓 第几周",
+      "key": "week"
+    },
+    {
+      "group": "时间",
+      "label": "⚡ 时间戳(ms)",
+      "key": "timestamp"
+    },
+    {
+      "group": "时间",
+      "label": "年/月/日/时/分",
+      "key": "year"
+    },
+    {
+      "group": "系统",
+      "label": "🖥 主机名",
+      "key": "host"
+    },
+    {
+      "group": "系统",
+      "label": "👤 用户名",
+      "key": "user"
+    },
+    {
+      "group": "系统",
+      "label": "📂 工作目录",
+      "key": "cwd"
+    },
+    {
+      "group": "系统",
+      "label": "⏱ 服务运行时长",
+      "key": "uptime"
+    },
+    {
+      "group": "系统",
+      "label": "🔌 服务端口",
+      "key": "port"
+    },
+    {
+      "group": "系统",
+      "label": "🧊 当前树块数",
+      "key": "blocks"
+    }
+  ],
+  "static": [
+    {
+      "group": "自定义",
+      "label": "🏷 昵称",
+      "key": "nickname",
+      "value": "魔方"
+    },
+    {
+      "group": "自定义",
+      "label": "📦 项目名",
+      "key": "project",
+      "value": "gan3d-1.1"
+    }
+  ]
+}

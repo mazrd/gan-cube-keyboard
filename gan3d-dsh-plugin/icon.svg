@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- 原创图标: 3x3 魔方面, 六色贴纸, 深底圆角方 -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1a1a2e"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="none" stroke="#2a3a5e" stroke-width="2"/>
+  <g transform="translate(14,14)">
+    <rect x="0" y="0" width="10" height="10" rx="2" fill="#f4f6f9"/>
+    <rect x="13" y="0" width="10" height="10" rx="2" fill="#00d4ff"/>
+    <rect x="26" y="0" width="10" height="10" rx="2" fill="#f2857e"/>
+    <rect x="0" y="13" width="10" height="10" rx="2" fill="#7fce9a"/>
+    <rect x="13" y="13" width="10" height="10" rx="2" fill="#f6df6f"/>
+    <rect x="26" y="13" width="10" height="10" rx="2" fill="#7fb3f0"/>
+    <rect x="0" y="26" width="10" height="10" rx="2" fill="#f7a35c"/>
+    <rect x="13" y="26" width="10" height="10" rx="2" fill="#ef5350"/>
+    <rect x="26" y="26" width="10" height="10" rx="2" fill="#ff5800"/>
+  </g>
+  <!-- 右下角手势波纹: 键盘/遥控的语义 -->
+  <circle cx="49" cy="49" r="3.4" fill="none" stroke="#00d4ff" stroke-width="1.6" opacity="0.9"/>
+  <circle cx="49" cy="49" r="7.6" fill="none" stroke="#00d4ff" stroke-width="1.3" opacity="0.45"/>
+  <circle cx="49" cy="49" r="11.8" fill="none" stroke="#00d4ff" stroke-width="1.0" opacity="0.22"/>
+</svg>

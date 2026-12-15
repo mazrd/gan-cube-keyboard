@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GAN 魔方键盘",
+    "description": "在右侧边栏显示 GAN 魔方键盘控制页，并在激活时自动启动本地魔方服务。当前仅适配 GAN12 UI 型号；需先在本机安装 gan3d 项目并在插件配置里填 cubeDir。",
+    "detail": "docs/DETAIL.md"
+  }
+}

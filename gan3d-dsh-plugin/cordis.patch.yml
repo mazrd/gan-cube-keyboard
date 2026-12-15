@@ -1,0 +1,12 @@
+- insert:
+    - id: gan-cube-keyboard
+      name: '@local/gan-cube-keyboard'
+      config:
+        # 魔方键盘项目目录 (server.js / binder.html 所在) — 必填, 安装后改成你自己的路径
+        cubeDir: ''
+        # 服务端口 (server.js 内部固定 8765)
+        port: 8765
+        # 激活插件时自动启动魔方服务 (已在运行则跳过)
+        autoStart: true
+        # 是否连带启动 BLE 魔方监听 (gan-ble.py; 需要蓝牙适配器与魔方在线)
+        startBle: false

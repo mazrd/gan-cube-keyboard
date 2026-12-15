@@ -1,0 +1,156 @@
+[
+  {
+    "id": "kick",
+    "name": "底鼓 Kick",
+    "cat": "鼓组",
+    "pre": true,
+    "ts": 1790799095694
+  },
+  {
+    "id": "snare",
+    "name": "军鼓 Snare",
+    "cat": "鼓组",
+    "pre": true,
+    "ts": 1790799095696
+  },
+  {
+    "id": "hat",
+    "name": "踩镲 Hi-hat",
+    "cat": "鼓组",
+    "pre": true,
+    "ts": 1790799095696
+  },
+  {
+    "id": "hatopen",
+    "name": "开镲 Open Hat",
+    "cat": "鼓组",
+    "pre": true,
+    "ts": 1790799095697
+  },
+  {
+    "id": "clap",
+    "name": "拍手 Clap",
+    "cat": "鼓组",
+    "pre": true,
+    "ts": 1790799095698
+  },
+  {
+    "id": "tom",
+    "name": "通鼓 Tom",
+    "cat": "鼓组",
+    "pre": true,
+    "ts": 1790799095700
+  },
+  {
+    "id": "rim",
+    "name": "边击 Rim",
+    "cat": "鼓组",
+    "pre": true,
+    "ts": 1790799095700
+  },
+  {
+    "id": "sub",
+    "name": "低音 Sub",
+    "cat": "合成",
+    "pre": true,
+    "ts": 1790799095702
+  },
+  {
+    "id": "zap",
+    "name": "镭射 Zap",
+    "cat": "合成",
+    "pre": true,
+    "ts": 1790799095703
+  },
+  {
+    "id": "laser",
+    "name": "激光 Laser",
+    "cat": "合成",
+    "pre": true,
+    "ts": 1790799095705
+  },
+  {
+    "id": "riser",
+    "name": "升调 Riser",
+    "cat": "合成",
+    "pre": true,
+    "ts": 1790799095707
+  },
+  {
+    "id": "drop",
+    "name": "坠落 Drop",
+    "cat": "合成",
+    "pre": true,
+    "ts": 1790799095708
+  },
+  {
+    "id": "bell",
+    "name": "铃 Bell",
+    "cat": "铃声",
+    "pre": true,
+    "ts": 1790799095713
+  },
+  {
+    "id": "cowbell",
+    "name": "牛铃 Cowbell",
+    "cat": "铃声",
+    "pre": true,
+    "ts": 1790799095714
+  },
+  {
+    "id": "chime",
+    "name": "风铃 Chime",
+    "cat": "铃声",
+    "pre": true,
+    "ts": 1790799095717
+  },
+  {
+    "id": "scratch",
+    "name": "搓碟 Scratch",
+    "cat": "打击",
+    "pre": true,
+    "ts": 1790799095718
+  },
+  {
+    "id": "shaker",
+    "name": "沙锤 Shaker",
+    "cat": "打击",
+    "pre": true,
+    "ts": 1790799095718
+  },
+  {
+    "id": "syl-a",
+    "name": "音节 啊(a)",
+    "cat": "音节",
+    "pre": true,
+    "ts": 1790799095737
+  },
+  {
+    "id": "syl-e",
+    "name": "音节 诶(e)",
+    "cat": "音节",
+    "pre": true,
+    "ts": 1790799095753
+  },
+  {
+    "id": "syl-i",
+    "name": "音节 咦(i)",
+    "cat": "音节",
+    "pre": true,
+    "ts": 1790799095769
+  },
+  {
+    "id": "syl-o",
+    "name": "音节 哦(o)",
+    "cat": "音节",
+    "pre": true,
+    "ts": 1790799095784
+  },
+  {
+    "id": "syl-u",
+    "name": "音节 呜(u)",
+    "cat": "音节",
+    "pre": true,
+    "ts": 1790799095800
+  }
+]

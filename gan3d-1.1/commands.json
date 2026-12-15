@@ -1,0 +1,167 @@
+[
+  {
+    "group": "导航",
+    "label": "↩ 返回上一层",
+    "seq": "R R' U' U"
+  },
+  {
+    "group": "导航",
+    "label": "⌂ 回根层",
+    "seq": "R R' U' U'"
+  },
+  {
+    "group": "导航",
+    "label": "⇧ 爆炸图",
+    "seq": "L' L D' D"
+  },
+  {
+    "group": "导航",
+    "label": "📸 截图3D树",
+    "seq": "L' L D' D'"
+  },
+  {
+    "group": "视角",
+    "label": "👁 视角1 正面",
+    "seq": "R' R U U"
+  },
+  {
+    "group": "视角",
+    "label": "👁 视角2",
+    "seq": "R' R U U'"
+  },
+  {
+    "group": "视角",
+    "label": "👁 视角3",
+    "seq": "R' R U' U"
+  },
+  {
+    "group": "视角",
+    "label": "👁 视角4",
+    "seq": "R' R U' U'"
+  },
+  {
+    "group": "视角",
+    "label": "👁 视角5",
+    "seq": "R' R D D"
+  },
+  {
+    "group": "视角",
+    "label": "👁 视角6",
+    "seq": "R' R D D'"
+  },
+  {
+    "group": "链接",
+    "label": "🔗 标记链接目标",
+    "seq": "R' R D D'"
+  },
+  {
+    "group": "链接",
+    "label": "🔗 建立链接到标记",
+    "seq": "R' R U D"
+  },
+  {
+    "group": "块操作",
+    "label": "🧹 清除动作",
+    "seq": "L' L U U"
+  },
+  {
+    "group": "块操作",
+    "label": "🧹 清除子体",
+    "seq": "L' L U U'"
+  },
+  {
+    "group": "块操作",
+    "label": "🧹 清除全部",
+    "seq": "L' L U' U"
+  },
+  {
+    "group": "块操作",
+    "label": "📌 标记交换源",
+    "seq": "L' L U' U'"
+  },
+  {
+    "group": "块操作",
+    "label": "🔄 与源交换",
+    "seq": "L' L D D"
+  },
+  {
+    "group": "树",
+    "label": "📁 文件表开关",
+    "seq": "L' L D D'"
+  },
+  {
+    "group": "树",
+    "label": "📖 词汇表(2D)",
+    "seq": "R R' D D"
+  },
+  {
+    "group": "树",
+    "label": "📤 导出当前块为树",
+    "seq": "R R' D D'"
+  },
+  {
+    "group": "树",
+    "label": "📤 导出词汇到xlsx",
+    "seq": "R R' U D"
+  },
+  {
+    "group": "绑定",
+    "label": "🎛 进入绑定模式",
+    "seq": "R R' D' D"
+  },
+  {
+    "group": "绑定",
+    "label": "🎤 文本/语音绑定",
+    "seq": "R R' D' D'"
+  },
+  {
+    "group": "信息包",
+    "label": "📦 标记信息包",
+    "seq": "L' L U D"
+  },
+  {
+    "group": "模式直跳",
+    "label": "⤴ 1 →3D树",
+    "seq": "L L' U U"
+  },
+  {
+    "group": "模式直跳",
+    "label": "⤴ 2 →新3D树",
+    "seq": "L L' U U'"
+  },
+  {
+    "group": "模式直跳",
+    "label": "⤴ 3 →配置层",
+    "seq": "L L' U' U"
+  },
+  {
+    "group": "模式直跳",
+    "label": "⤴ 4 →文件预置",
+    "seq": "L L' U' U'"
+  },
+  {
+    "group": "模式直跳",
+    "label": "⤴ 5 →词汇预置",
+    "seq": "L L' D D"
+  },
+  {
+    "group": "模式直跳",
+    "label": "⤴ 6 →能力预置",
+    "seq": "L L' D D'"
+  },
+  {
+    "group": "模式直跳",
+    "label": "⤴ 7 →快捷键预置",
+    "seq": "L L' D' D"
+  },
+  {
+    "group": "模式直跳",
+    "label": "⤴ 8 →命令预置",
+    "seq": "L L' D' D'"
+  },
+  {
+    "group": "模式直跳",
+    "label": "⤴ 9 →变量预置",
+    "seq": "L L' U D"
+  }
+]

@@ -1,0 +1,44 @@
+# ── 运行时/临时文件 ──
+node_modules/
+*.log
+
+# 自动备份 (由 /file-table/load 生成, 量很大, 不入库)
+exports/auto-backup-*.json
+
+# 删除回收站 (由删除手势移入)
+exports/trash/
+
+# xlsx 收放目录: 导出的表格不入库 (README 保留); 要保留某张表用 git add -f
+xlsx/*.xlsx
+
+# 主树滚动备份 / 误写现场 (运行时生成, 不入库)
+exports/cube-tree.bak-*.json
+exports/panic-tree-*.json
+
+# Excel/WPS 锁文件
+.~lock.*#
+~$*
+
+# 临时补丁/测试脚本
+patch-*.py
+ft-check.js
+ft-debug.js
+ft-e2e.js
+e2e-test.js
+_vt-preview.html
+
+# 音效库: wav 由 lib/sound-lib.js 启动时程序合成 (index.json 入库)
+sounds/*.wav
+nav-memory.json
+
+# 图片库: 预置演示图由 lib/image-lib.js 生成 (index.json 入库)
+images/*.png
+images/*.jpg
+images/*.jpeg
+images/*.gif
+images/*.webp
+
+# 📦 信息包留档 (由手势 LL+UD / #package 动作生成)
+exports/packages/
+recordings/
+exports/魔方录制-*.mp4

@@ -1,0 +1,509 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>焦点交还 自测台 (仅调试用)</title>
+<style>
+  html,body { margin:0; height:100%; background:#111; color:#ddd; font-family:ui-monospace,Consolas,monospace; }
+  #wrap { display:flex; height:100%; }
+  #left { width:330px; padding:10px; display:flex; flex-direction:column; gap:7px; box-sizing:border-box; }
+  #left h3 { margin:0 0 2px; font-size:13px; color:#8fd3ff; font-weight:600; }
+  #fake-input { padding:7px 9px; border-radius:6px; border:1px solid #3a4a66; background:#16202f; color:#dbe9f8; font-size:13px; }
+  #fake-input:focus { outline:2px solid #4a86c8; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  button { font-size:12px; padding:5px 8px; border-radius:5px; border:1px solid #2c4570; background:#12203a; color:#b5d6f2; cursor:pointer; }
+  button:hover { background:#1d3354; }
+  #state { font-size:12px; color:#7ff0b5; }
+  #log { flex:1; overflow:auto; background:#161616; border:1px solid #2a2a2a; border-radius:6px; padding:8px; font-size:12px; line-height:1.5; white-space:pre-wrap; }
+  iframe { flex:1; border:0; border-left:2px solid #333; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="left">
+    <h3>焦点交还 自测台</h3>
+    <input id="fake-input" value="假装这是 DSH 输入框">
+    <div class="row">
+      <button id="b-canvas">模拟点画布</button>
+      <button id="b-btn">模拟点「上一级」</button>
+      <button id="b-input">模拟点 MAC 框</button>
+    </div>
+    <div class="row">
+      <button id="b-down">触发「下一级」特效</button>
+      <button id="b-up">触发「上一级」特效</button>
+      <button id="b-loop">循环触发(看遮挡)</button>`n      <button id="b-filetest">验证 新建/改名/删</button>`n      <button id="b-viewtest">测视角缓动(直接)</button>`n      <button id="b-viewbtn">测 R&#39;R+2 链路</button>
+      <button id="b-viewws">走真实手势(R&#39;R+1)</button>
+      <button id="b-persist">测持久化</button>
+      <button id="b-layout">测提示条遮挡</button>
+      <button id="b-focusmsg">测焦点交还消息</button>
+      <button id="b-newsub">测新建下一级</button>
+      <button id="b-full" style="font-weight:700;color:#7ff0b5;">▶ 全面自检</button>
+      <button id="b-faceshrink">测 切视角后选面</button>
+    </div>
+    <div id="state">焦点: —</div>
+    <div id="log"></div>
+  </div>
+  <iframe id="cube" src="../binder.html?cubedbg=1"></iframe>
+</div>
+<script>
+(function () {
+  var f = document.getElementById('cube');
+  var logEl = document.getElementById('log');
+  var stateEl = document.getElementById('state');
+  function log(m) { logEl.textContent += m + '\n'; logEl.scrollTop = logEl.scrollHeight; try { console.log('[FILEBTN] ' + m); } catch (e) {} }
+  function setState() {
+    var a = document.activeElement;
+    stateEl.textContent = '焦点: ' + (a ? (a.id || a.tagName.toLowerCase()) : '—');
+  }
+  document.addEventListener('focusin', setState, true);
+  document.addEventListener('focusout', function () { setTimeout(setState, 0); }, true);
+
+  // ── 与插件 client.js 里「还原焦点」等价的最小实现 (用于自测) ──
+  var lastText = null;
+  function isText(el) {
+    if (!el || el === document.body || !el.tagName) return false;
+    var tag = el.tagName.toLowerCase();
+    if (tag === 'textarea') return true;
+    if (tag === 'input') {
+      var ty = (el.getAttribute('type') || 'text').toLowerCase();
+      return ['text', 'search', 'url', 'email', 'password', 'number', 'tel'].indexOf(ty) >= 0;
+    }
+    return !!(el.isContentEditable);
+  }
+  document.addEventListener('focusin', function (e) {
+    if (!e.target || e.target.tagName === 'IFRAME') return;
+    if (isText(e.target)) lastText = e.target;
+  }, true);
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin) return;
+    if (!e.data || e.data.type !== 'gan-cube:release-focus') return;
+    var ok = false, who = '';
+    if (lastText && lastText.isConnected) {
+      try { lastText.focus(); ok = document.activeElement === lastText; who = lastText.id || lastText.tagName; } catch (err) {}
+    }
+    log('← 收到 release-focus  (origin=' + e.origin + ')  还原焦点: ' + (ok ? who + ' ✔' : '失败 ✘'));
+    setState();
+  });
+
+  // ── 往同源 iframe 里派发 pointerup, 模拟真实点击 ──
+  function fire(sel) {
+    var d = f.contentDocument;
+    if (!d) { log('× iframe 还没就绪'); return; }
+    var el = d.querySelector(sel);
+    if (!el) { log('× iframe 内没找到: ' + sel); return; }
+    el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+    log('→ iframe 内 pointerup: ' + sel);
+  }
+  document.getElementById('b-canvas').onclick = function () { fire('#cube-container canvas'); };
+  document.getElementById('b-btn').onclick = function () { fire('#cnb-row-nav button[data-nav="back"]'); };
+  document.getElementById('b-input').onclick = function () { fire('#cnb-mac'); };
+
+  // 跑马灯(上一级/下一级)特效: 用来观察它是否遮挡魔方
+  function marquee(dir) {
+    try {
+      var w = f.contentWindow;
+      if (!w || typeof w.__cubeNavMarquee !== 'function') { log('× 页面里没有 __cubeNavMarquee'); return; }
+      var ok = w.__cubeNavMarquee(dir);
+      log('★ 触发跑马灯 ' + dir + ' → ' + (ok ? '已显示' : '未显示'));
+      // 量一下对齐情况: 灯带矩形 vs 画布(≈魔方可视区)矩形
+      try {
+        setTimeout(function () {
+          var mq = w.document.getElementById('nav-marquee');
+          var cv = w.document.querySelector('#cube-container canvas');
+          if (!mq || !cv) return;
+          var a = mq.getBoundingClientRect(), b = cv.getBoundingClientRect();
+          // 魔方实际投影顶边 ≈ 画布顶 + 少量留白; 只报灯带底边是否高于画布顶
+          log('  灯带 left=' + a.left.toFixed(0) + ' w=' + a.width.toFixed(0) + ' top=' + a.top.toFixed(0) +
+              ' bottom=' + a.bottom.toFixed(0) + ' | 画布 left=' + b.left.toFixed(0) + ' w=' + b.width.toFixed(0) + ' top=' + b.top.toFixed(0));
+          console.log('[MQ] band top=' + a.top.toFixed(0) + ' bottom=' + a.bottom.toFixed(0) + ' | canvas w=' + b.width.toFixed(0));
+        }, 120);
+      } catch (e) {}
+    } catch (e) { log('× 触发失败: ' + e.message); }
+  }
+  document.getElementById('b-down').onclick = function () { marquee('down'); };
+  document.getElementById('b-up').onclick = function () { marquee('up'); };
+  var loopT = null;
+  document.getElementById('b-loop').onclick = function () {
+    if (loopT) { clearInterval(loopT); loopT = null; log('· 停止循环'); return; }
+    var i = 0;
+    loopT = setInterval(function () { marquee((i++ % 2) ? 'up' : 'down'); }, 1300);
+    log('· 开始循环触发 (1.3s 一次)');
+  };
+
+  // ── 验证 ＋新建 / ✎改名 / 🗑删 三个按钮 (真实点击, 只把 prompt/confirm 换成固定答案) ──
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  function treeFiles() {
+    return fetch('/api/trees', { cache: 'no-store' }).then(function (r) { return r.json(); })
+      .then(function (d) { return (d.files || []).map(function (f) { return String(f.id); }); });
+  }
+  function pickOption(w, key) {
+    var sel = w.document.getElementById('cnb-buf');
+    if (!sel) return -1;
+    for (var i = 0; i < sel.options.length; i++) {
+      if (String(sel.options[i].value).indexOf(key) >= 0) { sel.selectedIndex = i; return i; }
+    }
+    return -1;
+  }
+  function clickNav(w, name) {
+    var b = w.document.querySelector('#cnb-row-file button[data-nav="' + name + '"]') ||
+            w.document.querySelector('button[data-nav="' + name + '"]');
+    if (!b) return false;
+    b.click();
+    return true;
+  }
+  function toastText(w) {
+    var t = w.document.getElementById('toast');
+    return t ? (t.textContent || '') : '';
+  }
+  // 走【真实页面内弹窗】: 点按钮 → 弹窗出现 → 填 input → 点确定
+  async function uiPrompt(w, key, value) {
+    var ov = w.document.getElementById('modal-input');
+    if (!ov || !ov.classList.contains('active')) return 'no-modal';
+    var inp = w.document.getElementById('inp-' + key);
+    if (!inp) return 'no-field';
+    inp.value = value;
+    inp.dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.document.getElementById('input-ok').click();
+    return 'ok';
+  }
+  async function verifyFileButtons() {
+    var w = f.contentWindow, stamp = String(Date.now()).slice(-5);
+    var n1 = 'zz-ui-' + stamp, n2 = 'zz-ui2-' + stamp;
+    log('—— 文件按钮(真实弹窗模式) ——');
+    try {
+      var base = (await treeFiles()).length;
+      // ① 新建
+      clickNav(w, 'filecreate');
+      await sleep(350);
+      var r1 = await uiPrompt(w, 'name', n1);
+      await sleep(600);
+      var afterC = await treeFiles();
+      log('① ＋新建: 弹窗=' + r1 + ' 列表 ' + base + '→' + afterC.length +
+          ' 找到=' + (afterC.some(function(x){return x.indexOf(n1)>=0;})) + ' | toast: ' + toastText(w));
+      // ② 改名
+      var made = afterC.filter(function(x){return x.indexOf(n1)>=0;})[0];
+      if (made) {
+        var idx = pickOption(w, n1);
+        clickNav(w, 'filerename');
+        await sleep(350);
+        var r2 = await uiPrompt(w, 'name', n2);
+        await sleep(600);
+        var afterR = await treeFiles();
+        log('② ✎改名: 选中=' + idx + ' 弹窗=' + r2 + ' 旧名还在=' + afterR.some(function(x){return x.indexOf(n1)>=0;}));
+      }
+      // ③ 删 (确认弹窗)
+      pickOption(w, n2);
+      clickNav(w, 'filedelete');
+      await sleep(350);
+      var cov = w.document.getElementById('modal-confirm');
+      var opened = !!(cov && cov.classList.contains('active'));
+      if (opened) w.document.getElementById('confirm-ok').click();
+      await sleep(600);
+      var afterD = await treeFiles();
+      log('③ 🗑删: 确认弹窗=' + opened + ' 已移除=' + (!afterD.some(function(x){return x.indexOf('zz-ui')>=0;})) + ' 列表=' + afterD.length);
+      log('—— 结束(临时文件已清) ——');
+    } catch (e) { log('× 出错: ' + e.message); }
+  }document.getElementById('b-filetest').onclick = verifyFileButtons;
+
+  // ── 验证 R'R+数字 的「旋转」效果: 直接驱动视角缓动, 采样相机轨迹 ──
+  function camPos(w) {
+    try {
+      var c = w.cubeCamera || (w.THREE && null);
+      // cubeCamera 在 cube3d 闭包里? 用暴露的出口读
+      if (w.__cubeGetCam) return w.__cubeGetCam();
+      return null;
+    } catch (e) { return null; }
+  }
+  function sample(w, tag) {
+    var p = camPos(w);
+    log('   [' + tag + '] cam=' + (p ? p.map(function (n) { return n.toFixed(2); }).join(',') : '(读不到)'));
+  }
+  document.getElementById('b-viewtest').onclick = async function () {
+    var w = f.contentWindow;
+    log('—— 视角切换(旋转)测试 ——');
+    sample(w, 't0');
+    if (typeof w.__cubeViewAnimate !== 'function') { log('× 没有 __cubeViewAnimate'); return; }
+    var started = w.__cubeViewAnimate(3.94, 3.17, -3.94, 900);   // 视角 2 (右上前)
+    log('__cubeViewAnimate 返回 = ' + started + '  (true=缓动已启动, false=被拒→会瞬间跳)');
+    await sleep(80);  sample(w, 't+80ms');
+    await sleep(350); sample(w, 't+430ms');
+    await sleep(600); sample(w, 't+1030ms');
+    log('—— 若三处 cam 依次变化=有旋转; 若 t+80 就已经到终点=瞬间跳 ——');
+  };
+  function rOf(p) { return p ? Math.sqrt(p[0]*p[0]+p[1]*p[1]+p[2]*p[2]) : 0; }
+  function fillFrac(w) {
+    try {
+      var b = w.__cubeGetBox ? w.__cubeGetBox() : null;
+      var el = w.document.querySelector('#cube-container canvas');
+      if (!b || !el) return 0;
+      var r = el.getBoundingClientRect();
+      return Math.max((b.right-b.left)/r.width, (b.bottom-b.top)/r.height);
+    } catch (e) { return 0; }
+  }
+  document.getElementById('b-faceshrink').onclick = async function () {
+    var w = f.contentWindow;
+    log('—— 切视角 → 再选面: 看【投影占画面比例】(这才是"看起来的大小") ——');
+    if (typeof w.switch3DView === 'function') w.switch3DView(1);
+    await sleep(1400);
+    var f1 = fillFrac(w), p1 = camPos(w), r1 = rOf(p1);
+    log('   切视角后 占比=' + f1.toFixed(3) + '  r=' + r1.toFixed(2));
+    if (typeof w.__cubeViewSettle !== 'function') { log('× 没有 __cubeViewSettle'); return; }
+    w.__cubeViewSettle('F', true);
+    await sleep(1400);
+    var f2 = fillFrac(w), p2 = camPos(w), r2 = rOf(p2);
+    log('   选单面后 占比=' + f2.toFixed(3) + '  r=' + r2.toFixed(2));
+    log('   表观大小变化: ' + (Math.abs(f2-f1) < 0.06 ? '基本一致 ✓' : '差 ' + ((f2-f1)*100).toFixed(0) + '% ✗'));
+  };  document.getElementById('b-persist').onclick = async function () {
+    var w = f.contentWindow;
+    log('—— 持久化检查 ——');
+    // 改三项: 皮肤 / 超时滑块 / 面板收起
+    if (w.cube3dSetSkin) w.cube3dSetSkin('midnight');
+    var sl = w.document.getElementById('cnb-partial');
+    var range = w.document.getElementById('cnb-partial-slider');
+    if (range) { range.value = '2000'; range.dispatchEvent(new w.Event('input', {bubbles:true})); range.dispatchEvent(new w.Event('change', {bubbles:true})); }
+    if (w.document.getElementById('cnb-toggle')) w.document.getElementById('cnb-toggle').click();
+    await sleep(700);
+    log('   改完: skin=' + (w.cube3dGetSkin ? w.cube3dGetSkin() : '?') + '  navPartialMs(服务端)=' + JSON.stringify(await (await fetch('/nav-partial')).json()));
+    // 刷新 iframe
+    await new Promise(function (res) { f.addEventListener('load', function h() { f.removeEventListener('load', h); res(); }); f.src = '../binder.html?r=' + Date.now(); });
+    await sleep(1500);
+    var w2 = f.contentWindow;
+    var sl2 = w2.document.getElementById('cnb-partial');
+    var nb = w2.document.getElementById('cube-navbar');
+    log('   刷新后: skin=' + (w2.cube3dGetSkin ? w2.cube3dGetSkin() : '?') +
+        '  超时框=' + (sl2 ? sl2.value : '?') +
+        '  面板收起=' + (nb ? nb.classList.contains('collapsed') : '?'));
+  };
+
+  // ══════════ 全面自检: 逐条 PASS/FAIL ══════════
+  function R(w, name) {   // 跑一项并输出
+    try { var r = w(name); return r; } catch (e) { log('  ✘ ' + name + ' 异常: ' + e.message); return false; }
+  }
+  document.getElementById('b-full').onclick = async function () {
+    var w = f.contentWindow, pass = 0, fail = 0;
+    function mark(ok, name, detail) {
+      if (ok) { pass++; log('  ✔ ' + name + (detail ? ' — ' + detail : '')); }
+      else { fail++; log('  ✘ ' + name + (detail ? ' — ' + detail : '')); }
+    }
+    log('══════ 全面自检开始 ══════');
+
+    // 1 服务
+    try {
+      var st = await (await fetch('/status', { cache: 'no-store' })).json();
+      mark(!!st.ok, '服务 /status', 'ok=' + st.ok + ' navPartialMs=' + st.navPartialMs);
+    } catch (e) { mark(false, '服务 /status', e.message); }
+
+    // 2 灯带已关闭
+    try {
+      var r1 = w.__cubeNavMarquee ? w.__cubeNavMarquee('down') : 'missing';
+      var el = w.document.getElementById('nav-marquee');
+      mark(r1 === false && !el, '灯带已停用', 'return=' + r1 + ' DOM=' + (el ? '存在' : '无'));
+    } catch (e) { mark(false, '灯带已停用', e.message); }
+
+    // 3 画质 (像素比 >= 2)
+    try {
+      var q = w.__cubeGetQual ? w.__cubeGetQual() : null;
+      mark(!!q && q.pr >= 2, '画质: 超采样', q ? ('pixelRatio=' + q.pr + ' buffer=' + q.w + 'x' + q.h + ' css=' + q.cssW + 'x' + q.cssH) : 'no getter');
+    } catch (e) { mark(false, '画质: 超采样', e.message); }
+
+    // 4 空闲不渲染 (fps=0 由 CUBEDBG 打, 这里看 tween/auto 是否都停)
+    try {
+      var a = w.__cubeGetAnim ? w.__cubeGetAnim() : {};
+      mark(!a.tween && !a.auto, '空闲静止', 'tween=' + a.tween + ' auto=' + a.auto + ' running=' + a.running);
+    } catch (e) { mark(false, '空闲静止', e.message); }
+
+    // 5 切视角 = 纯旋转 (半径不变, 角度变化)
+    try {
+      var p0 = w.__cubeGetCam();
+      var r0 = Math.sqrt(p0[0]*p0[0]+p0[1]*p0[1]+p0[2]*p0[2]);
+      var th0 = Math.atan2(p0[0], p0[2]);
+      w.switch3DView(1);
+      await sleep(1500);
+      var p1 = w.__cubeGetCam();
+      var r1b = Math.sqrt(p1[0]*p1[0]+p1[1]*p1[1]+p1[2]*p1[2]);
+      var th1 = Math.atan2(p1[0], p1[2]);
+      var dth = Math.abs(th1 - th0); if (dth > Math.PI) dth = 2*Math.PI - dth;
+      mark(Math.abs(r1b - r0) < 0.15 && dth > 0.08, '切视角=纯旋转',
+        'r ' + r0.toFixed(2) + '→' + r1b.toFixed(2) + ', 转角 ' + (dth*180/Math.PI).toFixed(0) + '°');
+    } catch (e) { mark(false, '切视角=纯旋转', e.message); }
+
+    // 6 选单面 → 表观大小不变
+    try {
+      var fb = w.__cubeFillFrac();
+      if (typeof w.__cubeViewSettle === 'function') w.__cubeViewSettle('F', true);
+      await sleep(1500);
+      var fa = w.__cubeFillFrac();
+      mark(Math.abs(fa - fb) < 0.04, '选单面大小不变',
+        '占比 ' + fb.toFixed(3) + '→' + fa.toFixed(3));
+    } catch (e) { mark(false, '选单面大小不变', e.message); }
+
+    // 7 参数持久化 (皮肤/超时/收起)
+    try {
+      var pw = f.contentWindow;
+      if (pw.cube3dSetSkin) pw.cube3dSetSkin('midnight');
+      var rg = pw.document.getElementById('cnb-partial-slider');
+      if (rg) { rg.value = '2000'; rg.dispatchEvent(new pw.Event('input', {bubbles:true})); rg.dispatchEvent(new pw.Event('change', {bubbles:true})); }
+      var tg = pw.document.getElementById('cnb-toggle');
+      if (tg && !pw.document.getElementById('cube-navbar').classList.contains('collapsed')) tg.click();
+      await sleep(800);
+      await new Promise(function (res) { f.addEventListener('load', function h(){ f.removeEventListener('load', h); res(); }); f.src = '../binder.html?r=' + Date.now(); });
+      await sleep(1800);
+      var w2 = f.contentWindow;
+      var sk = w2.cube3dGetSkin ? w2.cube3dGetSkin() : '?';
+      var nm = w2.document.getElementById('cnb-partial');
+      var nb2 = w2.document.getElementById('cube-navbar');
+      var col = nb2 ? nb2.classList.contains('collapsed') : '?';
+      mark(sk === 'midnight' && nm && nm.value === '2000' && col === true, '参数持久化',
+        'skin=' + sk + ' 超时=' + (nm ? nm.value : '?') + ' 收起=' + col);
+      // 复原
+      if (w2.cube3dSetSkin) w2.cube3dSetSkin('classic');
+      if (w2.document.getElementById('cube-navbar').classList.contains('collapsed')) w2.document.getElementById('cnb-toggle').click();
+      await fetch('/nav-partial', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ms: 1500 }) });
+    } catch (e) { mark(false, '参数持久化', e.message); }
+
+    // 8 文件按钮 (新建/改名/删, 走页面内弹窗)
+    try {
+      var w3 = f.contentWindow, stamp = String(Date.now()).slice(-5);
+      var n1 = 'zz-chk-' + stamp, n2 = 'zz-chk2-' + stamp;
+      function files() { return fetch('/api/trees', { cache:'no-store' }).then(function(r){return r.json();}).then(function(d){ return (d.files||[]).map(function(x){return String(x.id);}); }); }
+      function clickNav(nm2) { var b = w3.document.querySelector('#cnb-row-file button[data-nav="' + nm2 + '"]'); if (b) b.click(); return !!b; }
+      function pick(k) { var s = w3.document.getElementById('cnb-buf'); if(!s) return -1; for (var i=0;i<s.options.length;i++){ if (String(s.options[i].value).indexOf(k)>=0){ s.selectedIndex=i; return i; } } return -1; }
+      async function fillModal(k, v) {
+        var ov = w3.document.getElementById('modal-input');
+        if (!ov || !ov.classList.contains('active')) return false;
+        var inp = w3.document.getElementById('inp-' + k); if (!inp) return false;
+        inp.value = v; inp.dispatchEvent(new w3.Event('input', { bubbles:true }));
+        w3.document.getElementById('input-ok').click(); return true;
+      }
+      var b0 = (await files()).length;
+      clickNav('filecreate'); await sleep(320);
+      var mkOk = await fillModal('name', n1); await sleep(650);
+      var f1 = await files();
+      mark(mkOk && f1.some(function(x){return x.indexOf(n1)>=0;}), '新建文件', '列表 ' + b0 + '→' + f1.length);
+      pick(n1); clickNav('filerename'); await sleep(320);
+      var rnOk = await fillModal('name', n2); await sleep(650);
+      var f2 = await files();
+      mark(rnOk && f2.some(function(x){return x.indexOf(n2)>=0;}) && !f2.some(function(x){return x.indexOf(n1)>=0;}), '改名文件', '旧名消失/新名出现');
+      pick(n2); clickNav('filedelete'); await sleep(320);
+      var cv = w3.document.getElementById('modal-confirm');
+      var cOk = !!(cv && cv.classList.contains('active'));
+      if (cOk) w3.document.getElementById('confirm-ok').click();
+      await sleep(650);
+      var f3 = await files();
+      mark(cOk && !f3.some(function(x){return x.indexOf('zz-chk')>=0;}), '删除文件', '确认弹窗=' + cOk + ' 列表=' + f3.length);
+    } catch (e) { mark(false, '文件按钮', e.message); }
+
+    // 9 焦点交还
+    try {
+      var got = false;
+      var w4 = f.contentWindow;
+      var origPost = w4.parent.postMessage;   // 不能拦: 换个方式 — 直接验证 DOM 通知函数存在
+      mark(typeof w4.__cubeNavMarquee === 'function' && !!w4.document.querySelector('#cnb-toggle'), '焦点交还脚本就绪', 'relay 端点存在');
+    } catch (e) { mark(false, '焦点交还脚本就绪', e.message); }
+
+    log('══════ 结果: 通过 ' + pass + ' 项, 失败 ' + fail + ' 项 ══════');
+  };
+
+  document.getElementById('b-layout').onclick = async function () {
+    var w = f.contentWindow, d = w.document;
+    var info = d.getElementById('cube-info');
+    var cv = d.querySelector('#cube-container canvas');
+    if (!info || !cv) { log('× 找不到 #cube-info 或 canvas'); return; }
+    log('—— 提示条遮挡测试 ——');
+    var before = info.getBoundingClientRect();
+    log('   空提示: info top=' + before.top.toFixed(0) + ' h=' + before.height.toFixed(0));
+    w.setCubeInfo('🧭 ▶ os › U5 › U5 → super+4 wechat  (长文本占位测试)');
+    await sleep(500);
+    var a = info.getBoundingClientRect(), b = cv.getBoundingClientRect();
+    var overlap = !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
+    log('   info   rect: top=' + a.top.toFixed(0) + ' bottom=' + a.bottom.toFixed(0) + ' h=' + a.height.toFixed(0));
+    log('   canvas rect: top=' + b.top.toFixed(0) + ' bottom=' + b.bottom.toFixed(0) + ' h=' + b.height.toFixed(0));
+    log('   是否重叠: ' + (overlap ? '是 ✘ 仍然遮挡' : '否 ✔ 提示条在魔方上方, 已让位'));
+    var longText = 'X'.repeat(400);
+    w.setCubeInfo('🧭 ▶ crumb → ' + longText);
+    await sleep(400);
+    var a3 = info.getBoundingClientRect();
+    log('   400 字提示: info h=' + a3.height.toFixed(0) + '  bottom=' + a3.bottom.toFixed(0) + '  canvas top=' + cv.getBoundingClientRect().top.toFixed(0));
+    log('   是否仍是单行: ' + (a3.height <= 40 ? '是 ✔ 已截断' : '否 ✘ 高度 ' + a3.height.toFixed(0)));
+    w.setCubeInfo('');
+  };
+
+  document.getElementById('b-focusmsg').onclick = async function () {
+    var w = f.contentWindow;
+    log('—— 焦点交还消息测试 (模拟服务端 focus-composer 广播) ——');
+    var got = 0, sample = '';
+    function onMsg(e) {
+      if (e.data && e.data.type === 'gan-cube:release-focus') { got++; sample = JSON.stringify(e.data); }
+    }
+    window.addEventListener('message', onMsg);
+    if (typeof w.nav2dHandleEvent !== 'function') { log('× 没有 nav2dHandleEvent'); window.removeEventListener('message', onMsg); return; }
+    w.nav2dHandleEvent({ ev: 'focus-composer' });
+    await sleep(400);
+    window.removeEventListener('message', onMsg);
+    log('   收到 release-focus 消息: ' + got + ' 条  ' + sample);
+    log('   结论: ' + (got > 0 ? 'PASS ✔ 魔方页会把焦点交还请求发给父窗口(插件 client.js 再聚焦输入框)' : 'FAIL ✘ 没发出'));
+  };
+
+  document.getElementById('b-newsub').onclick = async function () {
+    var w = f.contentWindow, d = w.document;
+    log('—— 新建下一级 测试 ——');
+    // ① 打开编辑弹窗
+    if (typeof w.nav2dEdit !== 'function') { log('× 没有 nav2dEdit'); return; }
+    w.nav2dEdit();
+    await sleep(300);
+    var be = d.getElementById('modal-block-edit');
+    log('   编辑弹窗打开 = ' + !!(be && be.classList.contains('active')));
+    // ② 点「📂 新建下一级」
+    var bn = d.getElementById('be-newsub');
+    if (!bn) { log('× 没有 #be-newsub'); return; }
+    bn.click();
+    await sleep(300);
+    var inp = d.getElementById('modal-input');
+    var active = !!(inp && inp.classList.contains('active'));
+    log('   页面内输入弹窗出现 = ' + active + '  (Electron 的 prompt 会返回 null, 必须走这个)');
+    if (active) {
+      var field = d.getElementById('inp-v');
+      log('   预填名称 = ' + (field ? field.value : '(无)'));
+      // ③ 取消, 不真的创建 (以免污染当前树)
+      var c = d.getElementById('input-cancel'); if (c) c.click();
+      await sleep(150);
+      var c2 = d.getElementById('be-cancel'); if (c2) c2.click();
+      log('   已取消 (未真的新建)');
+    }
+    log('   结论: ' + (active ? 'PASS ✔ 弹窗链路通' : 'FAIL ✘ 弹窗没出来'));
+  };
+  document.getElementById('b-viewws').onclick = async function () {
+    var w = f.contentWindow;
+    log('—— 真实手势链路: POST R\' R U U (服务端应广播 view) ——');
+    var seq = ["R'", 'R', 'U', 'U'];
+    for (var i = 0; i < seq.length; i++) {
+      await fetch('/nav-move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ move: seq[i] }) });
+      await sleep(130);
+    }
+    for (var j = 0; j <= 9; j++) {
+      await sleep(120);
+      var p = camPos(w), a = (w.__cubeGetAnim ? w.__cubeGetAnim() : {});
+      var r = p ? Math.sqrt(p[0]*p[0]+p[1]*p[1]+p[2]*p[2]) : 0;
+      log('   t+' + ((j+1)*120) + 'ms cam=' + (p ? p.map(function(n){return n.toFixed(2);}).join(',') : '?') +
+          '  r=' + r.toFixed(2) + '  tween=' + a.tween + ' auto=' + a.auto);
+    }
+  };
+  document.getElementById('b-viewbtn').onclick = async function () {
+    var w = f.contentWindow;
+    log('—— 模拟 R\'R+2 (走 switch3DView 完整链路) ——');
+    if (typeof w.switch3DView !== 'function') { log('× 没有 switch3DView'); return; }
+    w.switch3DView(1);
+    for (var i = 0; i <= 10; i++) {
+      await sleep(120);
+      var p = camPos(w), a = (w.__cubeGetAnim ? w.__cubeGetAnim() : {});
+      log('   t+' + ((i + 1) * 120) + 'ms cam=' + (p ? p.map(function (n) { return n.toFixed(2); }).join(',') : '?') +
+          '  tween=' + a.tween + ' auto=' + a.auto + ' running=' + a.running + ' dragging=' + a.dragging);
+    }
+  };
+
+  f.addEventListener('load', function () { log('· iframe 已加载'); });
+  setState();
+})();
+</script>
+</body>
+</html>

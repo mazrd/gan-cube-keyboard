@@ -1,0 +1,97 @@
+[
+  {
+    "id": "stamp",
+    "group": "自改",
+    "label": "⏱ 当前块盖时间戳",
+    "desc": "action=#stamp → 把当前块的标签改为当前日期时间",
+    "on": {
+      "kind": "action",
+      "pattern": "^#stamp$"
+    },
+    "do": [
+      {
+        "type": "eval",
+        "code": "var p = currentTargetPath(null, nav()); var t = evalVar('datetime'); var o = cubeNavigator.getSlot(p) || {}; cubeNavigator.setSlot(p, {type: o.type || 'action', label: t, action: o.action || t, sub: o.sub}); saveCubeTree(); toast('⏱ 已盖时间戳: ' + t); t"
+      }
+    ]
+  },
+  {
+    "id": "rev",
+    "group": "示例",
+    "label": "🔀 反转文本",
+    "desc": "action=#rev:xxx → 反转显示",
+    "on": {
+      "kind": "action",
+      "pattern": "^#rev:(.*)$"
+    },
+    "do": [
+      {
+        "type": "eval",
+        "code": "var m = /^#rev:(.*)$/.exec(ctx.action); var s = String(m ? m[1] : '').split('').reverse().join(''); toast('🔀 ' + s); s"
+      }
+    ]
+  },
+  {
+    "id": "health-preset",
+    "group": "预置",
+    "label": "❤ 健康预置",
+    "desc": "规则定义的新预置种类 /preset/health → 动态变量面板 (系统自扩展演示)",
+    "on": {
+      "kind": "preset",
+      "kindName": "health"
+    },
+    "do": [
+      {
+        "type": "eval",
+        "code": "mkPresetNode('健康', [{label:'🕐 '+evalVar('time'), action:'#var:time'},{label:'🕓 '+evalVar('datetime'), action:'#var:datetime'},{label:'⏱ 运行 '+evalVar('uptime'), action:'#var:uptime'},{label:'🧊 '+evalVar('blocks')+' 块', action:'#var:blocks'},{label:'🔌 端口 '+evalVar('port'), action:'#var:port'},{label:'🖥 '+evalVar('host'), action:'#var:host'}])"
+      }
+    ]
+  },
+  {
+    "id": "snapshot",
+    "group": "自改",
+    "label": "📸 快照当前树到文件",
+    "desc": "action=#snapshot → 把当前树存为 exports/ 文件并登记文件表 (规则调用系统能力)",
+    "on": {
+      "kind": "action",
+      "pattern": "^#snapshot$"
+    },
+    "do": [
+      {
+        "type": "eval",
+        "code": "var t = cubeNavigator.serialize(); var fs2 = require('fs'); var name = 'exports/rule-snapshot-' + Date.now() + '.json'; fs2.writeFileSync(name, JSON.stringify({tree: t, ts: Date.now()}, null, 2)); toast('📸 已快照 → ' + name); name"
+      }
+    ]
+  },
+  {
+    "id": "greet",
+    "group": "示例",
+    "label": "👋 问候",
+    "on": {
+      "kind": "action",
+      "pattern": "^#greet:(.*)$"
+    },
+    "do": [
+      {
+        "type": "eval",
+        "code": "var m=/^#greet:(.*)$/.exec(ctx.action); toast('👋 '+(m?m[1]:'')+', 现在是 '+evalVar('time')+' ('+evalVar('weekday')+')')"
+      }
+    ]
+  },
+  {
+    "id": "work",
+    "group": "预置",
+    "label": "🧭 工作台",
+    "desc": "魔方=前后端中介: 终端/网页/Emacs/dsh/pi 的控制面 (下钻实时刷新)",
+    "on": {
+      "kind": "preset",
+      "kindName": "work"
+    },
+    "do": [
+      {
+        "type": "eval",
+        "code": "mkPresetNode('工作台', [\n  {label:'💻 终端', action:'/api/terminal'},\n  {label:'🌐 网页', action:'/api/browser'},\n  {label:'✏️ Emacs', action:'/api/emacs'},\n  {label:'💬 dsh会话', action:'/api/dsh'},\n  {label:'🤖 pi agent', action:'#goto:U1/U6'},\n  {label:'📦 标记信息包', action:\"__cmd:L' L U D\"},\n  {label:'🌳 新3D树', action:'/preset/newtree'},\n  {label:'🗂 文件预置', action:'#goto:D2'}\n]);"
+      }
+    ]
+  }
+]

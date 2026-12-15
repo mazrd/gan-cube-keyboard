@@ -1,0 +1,1739 @@
+﻿<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent 管理器 — 魔方手势绑定器</title>
+<script>
+/* 🖥 小屏检测 (首帧前执行): 按物理屏幕宽 (window.screen, 不受浏览器缩放/DPI 影响)
+   判定 ≤720px 即挂 .small-screen 类; 视口过窄 (窗口没最大化) 也算。
+   纯 CSS 媒体查询在缩放≠100% 时会误判 (600 屏 + 80% 缩放 → 视口 750px → 不触发) ✗ */
+(function () {
+  try {
+    var scrW = Math.min(window.screen.width || 9999, window.screen.height || 9999);
+    function upd() {
+      var on = scrW <= 720 || window.innerWidth <= 700;
+      document.documentElement.classList.toggle('small-screen', on);
+    }
+    upd();
+    window.addEventListener('resize', upd);
+  } catch (e) {}
+})();
+</script>
+<style>
+/* ============================================================ */
+/* Theme Variables (matching gani3.html)                         */
+/* ============================================================ */
+:root {
+  --bg-primary: #1a1a2e;
+  --bg-secondary: #16213e;
+  --bg-tertiary: #0d1b2a;
+  --text-primary: #eee;
+  --text-secondary: #888;
+  --accent: #00d4ff;
+  --accent-hover: #00a8cc;
+  --green: #00ff88;
+  --red: #ff4444;
+  --orange: #ff8800;
+  --border-dim: #2a2a4a;
+  --border-glow: #00d4ff;
+  --slot-bound-bg: rgba(0,255,136,0.10);
+  --slot-bound-border: rgba(0,255,136,0.45);
+  --slot-hover-bg: rgba(0,212,255,0.08);
+  --slot-magnetic-bg: rgba(0,212,255,0.18);
+  --font-mono: 'Courier New', 'Consolas', monospace;
+  --radius: 6px;
+  --transition-fast: 0.15s ease;
+}
+
+/* ── 🎨 皮肤主题 (由 cube3d.cube3dSetSkin 写 body[data-cube-skin]) ── */
+body[data-cube-skin="midnight"] {
+  --bg-primary: #0b0f17; --bg-secondary: #111826; --bg-tertiary: #0a0e15;
+  --text-primary: #dbe9f8; --text-secondary: #8aa0bb;
+  --accent: #4aa8ff; --accent-hover: #2d8ae6; --border-dim: #1d2a3d;
+  --border-glow: #4aa8ff; --green: #39d98a; --red: #ff5f5f; --orange: #ffab40;
+}
+body[data-cube-skin="cyber"] {
+  --bg-primary: #080b14; --bg-secondary: #0d1220; --bg-tertiary: #060911;
+  --text-primary: #d7f7ff; --text-secondary: #7fa6bd;
+  --accent: #00f0ff; --accent-hover: #00c6d6; --border-dim: #123044;
+  --border-glow: #00f0ff; --green: #5cff9d; --red: #ff4d9d; --orange: #ffc400;
+}
+body[data-cube-skin="paper"] {
+  --bg-primary: #221d16; --bg-secondary: #2a2419; --bg-tertiary: #1a1610;
+  --text-primary: #f3e9d8; --text-secondary: #b6a58c;
+  --accent: #e0a96d; --accent-hover: #c98f52; --border-dim: #3b3327;
+  --border-glow: #e0a96d; --green: #9ec98a; --red: #e07a5f; --orange: #e0a96d;
+}
+body[data-cube-skin="mono"] {
+  --bg-primary: #15171a; --bg-secondary: #1d2024; --bg-tertiary: #101215;
+  --text-primary: #e6e8ea; --text-secondary: #9aa0a8;
+  --accent: #cfd3d8; --accent-hover: #b3b8be; --border-dim: #2b2f34;
+  --border-glow: #cfd3d8; --green: #cfd3d8; --red: #a9aeb5; --orange: #cfd3d8;
+}
+
+/* 🖥 终端内浏览器 (kitty / terminal-browser): 关掉过渡与动画 —— 每帧重绘都会把整屏图像传到终端, 造成闪屏 */
+body.term-browser *, body.term-browser *::before, body.term-browser *::after {
+  transition: none !important;
+  animation: none !important;
+}
+body.term-browser #cube-navbar .cnb-row { backdrop-filter: none; }   /* backdrop-filter 每帧重新合成 → 也去掉 */
+
+/* ❓ 使用说明弹窗 */
+/* ⚠ 作为 flex 子项时 min-width:auto 会按 min-content 撑破 max-width → 必须显式 min-width:0 */
+#modal-help .modal-box {
+  width: min(900px, 94vw); min-width: 0; min-height: 0;
+  max-width: none; height: min(760px, 86vh); max-height: 86vh;
+}
+#modal-help .help-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+#modal-help .help-card {
+  background: #0d1524; border: 1px solid #22334d; border-radius: 10px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+}
+#modal-help .help-card h3 { font-size: 12.5px; color: #8fd3ff; margin: 0 0 2px; letter-spacing: .5px; }
+#modal-help .help-card.wide { grid-column: 1 / -1; }
+#modal-help .hl { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: #b9cbe4; line-height: 1.5; }
+#modal-help .hl .k { flex-shrink: 0; display: inline-flex; gap: 3px; flex-wrap: wrap; min-width: 96px; }
+#modal-help kbd {
+  font-family: var(--font-mono); font-size: 11px; color: #eaf4ff;
+  background: #16233a; border: 1px solid #2f4a6f; border-bottom-width: 2px;
+  border-radius: 5px; padding: 1px 6px; white-space: nowrap;
+}
+#modal-help .hl .d { color: #9db4d0; }
+#modal-help .hl .d b { color: #ffd500; font-weight: 600; }
+#modal-help .tip { font-size: 11.5px; color: #7f96b3; line-height: 1.55; }
+
+/* 窄屏/DSH 侧栏: 说明弹窗保持两列会把右列挤成竖排单字, 改单列并压紧间距 */
+.small-screen #modal-help .modal-box { width: 100%; height: 92vh; max-height: 92vh; }
+.small-screen #modal-help .help-grid { grid-template-columns: 1fr; gap: 8px; }
+.small-screen #modal-help .help-card { padding: 8px 10px; gap: 4px; }
+.small-screen #modal-help .help-card h3 { font-size: 13px; }
+.small-screen #modal-help .hl { font-size: 12.5px; gap: 6px; flex-wrap: wrap; align-items: flex-start; }
+.small-screen #modal-help .hl .k { min-width: 0; }
+.small-screen #modal-help .hl .d { flex: 1 1 55%; min-width: 0; }
+.small-screen #modal-help .tip { font-size: 12px; }
+
+/* 2D 面板也跟着主题走 */
+body[data-cube-skin="midnight"] #nav2d-panel { background: linear-gradient(180deg,#0a0f18,#0f1622); }
+body[data-cube-skin="cyber"]    #nav2d-panel { background: linear-gradient(180deg,#070b12,#0b1220); }
+body[data-cube-skin="paper"]    #nav2d-panel { background: linear-gradient(180deg,#1e1a13,#262017); }
+body[data-cube-skin="mono"]     #nav2d-panel { background: linear-gradient(180deg,#141619,#1a1d21); }
+
+/* ============================================================ */
+/* Base Layout                                                   */
+/* ============================================================ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: var(--font-mono);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  height: 100vh;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ---- 背景主题切换 (挂 body, 覆盖默认 --bg-primary) ---- */
+.bg-pick {
+  background: var(--bg-tertiary); color: var(--text-primary);
+  border: 1px solid var(--border-dim); border-radius: 6px;
+  font-family: var(--font-mono); font-size: 12px; padding: 3px 6px;
+  max-width: 150px; cursor: pointer;
+}
+body.bg-a {
+  /* 原默认, 不改 */
+}
+/* 每款重载“面板配色变量”：工具栏/卡片/面板跟随变色，从而立刻可见 */
+body.bg-b {
+  --bg-primary: #231a49;
+  --bg-secondary: #1e1740;
+  --bg-tertiary: #150f30;
+  --text-primary: #f2f0ff;
+  --border-dim: #3b2d70;
+}
+body.bg-c {
+  --bg-primary: #08293c;
+  --bg-secondary: #0b2436;
+  --bg-tertiary: #071a2c;
+  --text-primary: #eef7ff;
+  --border-dim: #14475f;
+}
+body.bg-d {
+  --bg-primary: #371a29;
+  --bg-secondary: #2d1624;
+  --bg-tertiary: #200f1d;
+  --text-primary: #fbeef3;
+  --border-dim: #5c2740;
+}
+body.bg-e {
+  --bg-primary: #0a1926;
+  --bg-secondary: #0e2236;
+  --bg-tertiary: #081724;
+  --text-primary: #dff4ff;
+  --border-dim: #13445e;
+}
+/* ---- 左右 2D 侧栏 (路径树/快捷功能) ---- */
+.cube-side-panel {
+  position: fixed; top: 60px; z-index: 12;
+  width: 208px; max-height: calc(100vh - 96px); overflow-y: auto;
+  background: rgba(8,14,26,0.82); border: 1px solid var(--border-dim);
+  border-radius: 10px; padding: 10px;
+  font-family: var(--font-mono);
+}
+#cube-side-left { left: 10px; }
+#cube-side-right { right: 10px; }
+.csp-title { font-size: 13px; color: #8fd3ff; font-weight: bold; margin-bottom: 8px; }
+.csp-tree { font-size: 14px; color: #d7e6f5; line-height: 2; white-space: pre-wrap; }
+.csp-tree .cur { color: #ffd500; font-weight: bold; }
+.csp-btn { display: block; width: 100%; box-sizing: border-box; margin-bottom: 8px;
+  background: rgba(30,58,92,0.9); border: 1px solid #3f6d9e; border-radius: 8px;
+  color: #eaf3ff; padding: 8px 6px; cursor: pointer; text-align: center;
+  font-family: var(--font-mono); font-size: 13px; }
+.csp-btn:hover { background: rgba(48,88,136,0.95); }
+.csp-btn .hint { display: block; font-size: 11px; color: #9ec6ff; margin-top: 2px; }
+
+/* ---- Toolbar ---- *//* ---- Toolbar ---- */
+#toolbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 16px; height: 42px; flex-shrink: 0;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-dim);
+  position: relative; z-index: 10;   /* 保持顶在 3D cube(full)之上, 不被遮挡 */
+}
+#toolbar h1 { font-size: 15px; color: var(--accent); white-space: nowrap; }
+.mode-badge {
+  font-size: 11px; padding: 2px 10px;
+  border-radius: 10px; white-space: nowrap;
+  border: 1px solid var(--green);
+  color: var(--green);
+  background: rgba(0,255,136,0.08);
+  transition: all var(--transition-fast);
+}
+/* 子模式标签 (槽位模式): 更小, 显示在主模式右侧 */
+.mode-badge.sub-mode {
+  font-size: 9px; padding: 1px 6px;
+  border-color: var(--accent); color: var(--accent);
+  background: rgba(0,212,255,0.08);
+  margin-left: 2px;
+}
+.mode-badge[data-mode="vocab"] {
+  border-color: var(--orange);
+  color: var(--orange);
+  background: rgba(255,136,0,0.08);
+}
+.mode-badge[data-mode="grid"] {
+  border-color: var(--red);
+  color: var(--red);
+  background: rgba(255,68,68,0.08);
+}
+.mode-badge[data-mode="slot"] {
+  border-color: #eab308;
+  color: #eab308;
+  background: rgba(234,179,8,0.08);
+}
+#toolbar .spacer { flex: 1; }
+.toolbar-btn {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-dim);
+  padding: 4px 12px; border-radius: var(--radius);
+  cursor: pointer; font-family: var(--font-mono); font-size: 12px;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+  white-space: nowrap;
+}
+.toolbar-btn:hover { border-color: var(--accent); background: #1e3050; }
+.toolbar-btn.primary { border-color: var(--green); color: var(--green); }
+.view-btn { font-size: 16px; padding: 4px 8px; }
+.view-btn.active { background: rgba(0,212,255,0.2); border-color: var(--accent); }
+.toolbar-btn.primary:hover { background: rgba(0,255,136,0.1); }
+.toolbar-btn.active { background: rgba(0,212,255,0.22); border-color: var(--accent); color: #7fd1ff; }
+.toolbar-btn.danger { border-color: var(--red); color: var(--red); }
+.toolbar-btn.danger:hover { background: rgba(255,68,68,0.1); }
+#binding-count { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+
+/* ---- Workspace ---- */
+#workspace {
+  display: flex; flex: 1; position: relative;
+  overflow: hidden;
+}
+
+/* ---- Left Panel: Action Library ---- */
+#action-panel {
+  width: 290px; flex-shrink: 0;
+  display: flex; flex-direction: column;
+  border-right: 1px solid var(--border-dim);
+  background: var(--bg-primary);
+  z-index: 2;
+}
+#action-search {
+  margin: 8px; padding: 6px 10px;
+  background: var(--bg-tertiary); color: var(--text-primary);
+  border: 1px solid var(--border-dim); border-radius: var(--radius);
+  font-family: var(--font-mono); font-size: 12px; outline: none;
+}
+#action-search:focus { border-color: var(--accent); }
+#action-search::placeholder { color: #555; }
+
+/* ---- Tab Switcher (动作库 / 词汇库) ---- */
+#lib-tab-bar {
+  display: flex;
+  margin: 8px 8px 0 8px;
+  border: 1px solid var(--border-dim);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.lib-tab {
+  flex: 1;
+  padding: 5px 0;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  border: none;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: center;
+}
+.lib-tab:first-child { border-right: 1px solid var(--border-dim); }
+.lib-tab:hover { color: var(--text-primary); background: #1e3050; }
+.lib-tab.active {
+  background: rgba(0,212,255,0.15);
+  color: var(--accent);
+  font-weight: bold;
+}
+
+/* Vocab chip accent (reuses .action-chip with extra modifier) */
+.action-chip.vocab-chip .chip-key { color: var(--orange); }
+.action-chip.vocab-chip .chip-cat { background: rgba(255,136,0,0.12); color: var(--orange); }
+
+/* Vocab badge on bound slots (different accent from action) */
+.slot.bound-vocab { border-color: rgba(255,136,0,0.5); background: rgba(255,136,0,0.08); }
+.slot.bound-vocab .slot-action-badge { color: var(--orange); }
+
+#cat-pills {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  padding: 0 8px 6px 8px;
+}
+.cat-pill {
+  font-size: 11px; padding: 2px 8px;
+  border: 1px solid var(--border-dim); border-radius: 10px;
+  cursor: pointer; color: var(--text-secondary);
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+.cat-pill:hover { border-color: var(--accent); color: var(--text-primary); }
+.cat-pill.active { background: rgba(0,212,255,0.15); border-color: var(--accent); color: var(--accent); }
+.cat-pill-del { color: var(--red); opacity: 0.6; cursor: pointer; font-size: 10px; }
+.cat-pill-del:hover { opacity: 1; border-color: var(--red); }
+.cat-pill-add { color: var(--green); opacity: 0.5; cursor: pointer; font-size: 10px; border-style: dashed; }
+.cat-pill-add:hover { opacity: 1; border-color: var(--green); }
+#action-list {
+  flex: 1; overflow-y: auto; padding: 0 6px 8px 6px;
+}
+
+/* Action Chips */
+.action-chip {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 8px; margin: 2px 0;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-dim);
+  border-radius: 4px;
+  cursor: grab; font-family: var(--font-mono); font-size: 11px;
+  transition: all var(--transition-fast);
+}
+.action-chip:hover { background: #1e3050; border-color: var(--accent); }
+.action-chip:active { cursor: grabbing; }
+.action-chip.dragging { opacity: 0.35; transform: scale(0.95); }
+.action-chip.bound { opacity: 0.45; border-style: dashed; }
+.action-chip .chip-key { color: var(--green); font-weight: bold; font-size: 22px; min-width: 120px; max-width: 50%; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.action-chip .chip-label { color: var(--text-secondary); font-size: 20px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.action-chip .chip-cat { font-size: 18px; color: var(--accent); background: rgba(0,212,255,0.1); padding: 1px 5px; border-radius: 3px; flex-shrink: 0; }
+.action-chip .chip-bound-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; display: none; }
+.action-chip.bound .chip-bound-dot { display: block; }
+.action-chip.custom { border-left: 2px solid var(--orange); }
+
+/* Inline add-action row */
+.add-action-row {
+  display: flex; gap: 4px; padding: 4px 2px; margin-bottom: 4px;
+  align-items: center;
+}
+.add-action-input {
+  flex: 1; min-width: 0;
+  padding: 3px 6px; font-size: 10px; font-family: var(--font-mono);
+  background: var(--bg-tertiary); color: var(--text-primary);
+  border: 1px solid var(--border-dim); border-radius: 3px; outline: none;
+}
+.add-action-input:focus { border-color: var(--accent); }
+.add-action-btn {
+  flex-shrink: 0; width: 26px; height: 26px;
+  font-size: 14px; font-family: var(--font-mono);
+  background: var(--bg-tertiary); color: var(--green);
+  border: 1px solid var(--green); border-radius: 3px;
+  cursor: pointer; line-height: 1;
+}
+.add-action-btn:hover { background: rgba(0,255,136,0.12); }
+
+/* Delete button on custom chips */
+.chip-del {
+  font-size: 11px; color: var(--red); cursor: pointer;
+  flex-shrink: 0; padding: 0 3px; line-height: 1;
+  opacity: 0.5; transition: opacity var(--transition-fast);
+}
+.chip-del:hover { opacity: 1; }
+
+/* ---- Right Panel: Gesture Grid ---- */
+#gesture-panel {
+  flex: 1; overflow-y: auto; overflow-x: hidden;
+  padding: 8px; z-index: 2;
+}
+.gesture-group {
+  margin-bottom: 10px;
+  border: 1px solid var(--border-dim);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+  overflow: hidden;
+}
+.gesture-group > summary {
+  padding: 7px 12px; cursor: pointer;
+  color: var(--accent); font-family: var(--font-mono);
+  font-size: 13px; font-weight: bold; user-select: none;
+  display: flex; align-items: center; gap: 8px;
+}
+.gesture-group > summary:hover { background: rgba(0,212,255,0.04); }
+.gesture-group > summary .group-badge {
+  font-size: 10px; background: rgba(0,212,255,0.12);
+  color: var(--accent); padding: 1px 7px; border-radius: 8px;
+  font-weight: normal;
+}
+.gesture-group > summary .group-badge.has-bindings {
+  background: rgba(0,255,136,0.15); color: var(--green);
+}
+/* Orchestration groups (B→F, B→F', B→B, B→B') — purple accent */
+.gesture-group.orchestrate {
+  border-color: #a855f7;
+  box-shadow: 0 0 6px rgba(168,85,247,0.2);
+}
+.gesture-group.orchestrate > summary { color: #c084fc; }
+.gesture-group.orchestrate > summary .summary-src { color: #fbbf24; }
+.gesture-group.orchestrate > summary .summary-cur { color: #a855f7; }
+.gesture-group.orchestrate > summary .group-badge {
+  background: rgba(168,85,247,0.15); color: #c084fc;
+}
+.summary-arrow { font-size: 10px; transition: transform 0.2s; }
+.summary-src { color: var(--orange); }
+.summary-cur { color: var(--green); }
+.summary-arrow-text { color: var(--text-secondary); margin: 0 4px; }
+.gesture-group[open] > summary .summary-arrow { transform: rotate(90deg); }
+
+/* ---- Bind Mode Overlay ---- */
+#bind-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.65); z-index: 100;
+  display: none; align-items: center; justify-content: center;
+}
+#bind-overlay.active { display: flex; }
+#bind-panel {
+  background: var(--bg-secondary);
+  border: 2px solid #a855f7;
+  border-radius: 16px; padding: 22px 26px;
+  width: min(76vh, 76vw); aspect-ratio: 1/1;      /* 正方形 */
+  box-shadow: 0 0 30px rgba(168,85,247,0.35);
+  font-family: var(--font-mono);
+  display: flex; flex-direction: column;
+}
+#bind-steps {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 12px; flex-wrap: wrap;
+  justify-content: center;
+}
+.bind-step {
+  font-size: 20px; color: var(--text-secondary); padding: 6px 14px;
+  border-radius: 6px; background: var(--bg-tertiary);
+  white-space: nowrap;
+}
+.bind-step.active { color: #fff; background: #a855f7; }
+.bind-step.done { color: var(--green); }
+.bind-arrow { color: #555; font-size: 18px; }
+#bind-content { flex: 1; min-height: 0; margin: 12px 0; }
+.bind-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 10px;
+  height: 100%;
+}
+.bind-item {
+  padding: 4px; color: var(--text-primary);
+  background: var(--bg-tertiary); border: 1px solid var(--border-dim);
+  border-radius: 10px; cursor: default; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; overflow: hidden;
+}
+.bind-item .bind-seq {
+  font-size: 20px; color: #ffd84d; font-weight: bold;   /* 手势放大一倍 */
+  letter-spacing: 1px;
+}
+.bind-item .bind-label {
+  font-size: 18px; color: var(--text-primary);
+}
+.bind-item.sel { border-color: #a855f7; background: rgba(168,85,247,0.18); color: #fff; }
+.bind-item.hl { border-color: var(--accent); background: rgba(0,212,255,0.12); }
+.bind-item.used { opacity: 0.4; border-style: dashed; }
+.bind-item[custom='true']{} /* noop */
+.bind-item .bind-x {
+  position:absolute; top:3px; right:3px; color:var(--red,#ff5c5c); font-size:12px;
+  cursor:pointer; opacity:.9; line-height:1;
+}
+.bind-item .bind-x:hover { opacity:1; transform:scale(1.25); }
+.bind-item { position:relative; }
+.bind-item[draggable='true'] { cursor:grab; }
+.bind-item[draggable='true']:active { cursor:grabbing; }
+.bind-item.hl { cursor:pointer; }
+.bind-headbar { display:flex; align-items:center; gap:8px; margin:0 0 8px; justify-content:space-between; }
+.bind-headbar #bind-back { font-size:13px; }
+.bind-headbar .bind-catname { font-size:14px; color:var(--orange); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-left:6px; }
+#bind-hint {
+  color: var(--text-secondary); font-size: 22px;   /* 手势提示字号放大一倍 */
+  text-align: center; margin-top: 10px; padding: 6px;
+  border-top: 1px solid var(--border-dim);
+}
+#bind-info {
+  text-align: center; font-size: 24px; color: var(--accent);   /* 手势提示放大一倍 */
+  margin-bottom: 8px;
+}
+
+.slot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 3px; padding: 6px;
+}
+
+/* Gesture Slot */
+.slot {
+  aspect-ratio: 2 / 1;
+  min-height: 46px;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  border: 1px dashed var(--border-dim);
+  border-radius: 3px;
+  background: var(--bg-tertiary);
+  font-family: var(--font-mono);
+  transition: border-color 0.12s ease, background 0.12s ease;
+  position: relative; cursor: default;
+  will-change: transform;
+  contain: layout style; overflow: hidden;
+}
+.slot:hover { border-color: var(--accent); background: var(--slot-hover-bg); }
+/* Freeze transitions during drag to avoid animation jank */
+body.dragging-active .slot { transition: none !important; }
+body.dragging-active .slot.magnetic { transition: none !important; }
+/* Move direction circles */
+.move-circles { display: block; margin: 1px auto; }
+/* Block face number */
+.slot .slot-block-num {
+  font-size: 14px; color: var(--text-secondary);
+  line-height: 1;
+}
+/* Action badge on bound slots */
+.slot .slot-action-badge {
+  display: none;
+  font-size: 14px; color: var(--green);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 88%; width: 88%; line-height: 1.1;
+  font-weight: bold; text-align: center;
+}
+.slot.bound .slot-action-badge { display: block; }
+/* Magnetic snap state — outline avoids repaint (box-shadow triggers full repaint) */
+.slot.magnetic {
+  outline: 3px solid var(--accent);
+  outline-offset: -1px;
+  border-color: var(--accent); border-style: solid;
+  background: var(--slot-magnetic-bg);
+  z-index: 20;
+}
+/* Bound state */
+.slot.bound {
+  border-style: solid;
+  border-color: var(--slot-bound-border);
+  background: var(--slot-bound-bg);
+}
+.slot .slot-unbind {
+  display: none;
+  position: absolute; top: 0px; right: 2px;
+  font-size: 10px; color: var(--red); cursor: pointer;
+  line-height: 1; z-index: 5;
+}
+.slot.bound .slot-unbind { display: block; }
+.slot .slot-unbind:hover { color: #fff; background: var(--red); border-radius: 0 2px 0 2px; padding: 0 2px; }
+
+/* ---- Modals ---- */
+.modal-overlay {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,0.72); z-index: 100;
+  display: none; align-items: center; justify-content: center;
+}
+.modal-overlay.active { display: flex; }
+#modal-input { z-index: 1000; }   /* 输入窗置于绑定模式窗口之上 */
+#input-fields .inp { display:flex; flex-direction:column; gap:4px; }
+#input-fields .inp label { font-size:13px; color:var(--text-secondary); }
+#input-fields .inp input {
+  font-size:16px; padding:8px 10px; border-radius:6px;
+  border:1px solid var(--border-dim); background:var(--bg-tertiary); color:#fff; outline:none;
+}
+#input-fields .inp input:focus { border-color: var(--accent); }
+.modal-box {
+  background: var(--bg-secondary);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 20px; min-width: 480px; max-width: 700px;
+  max-height: 80vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.modal-box h2 { color: var(--accent); font-size: 16px; }
+.modal-box textarea {
+  width: 100%; height: 200px;
+  background: var(--bg-tertiary); color: var(--text-primary);
+  border: 1px solid var(--border-dim); border-radius: 4px;
+  padding: 10px; font-family: var(--font-mono); font-size: 11px;
+  resize: vertical; outline: none;
+}
+.modal-box textarea:focus { border-color: var(--accent); }
+.modal-box pre {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-dim);
+  border-radius: 4px; padding: 12px;
+  font-size: 11px; overflow-x: auto;
+  max-height: 350px; overflow-y: auto;
+  white-space: pre-wrap; word-break: break-all;
+}
+.modal-box input[type="file"] {
+  font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary);
+}
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.modal-btn {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-dim);
+  padding: 6px 14px; border-radius: var(--radius);
+  cursor: pointer; font-family: var(--font-mono); font-size: 12px;
+  transition: border-color var(--transition-fast);
+}
+.modal-btn:hover { border-color: var(--accent); }
+.modal-btn.primary { border-color: var(--green); color: var(--green); }
+.modal-btn.danger { border-color: var(--red); color: var(--red); }
+.modal-msg { font-size: 12px; color: var(--orange); min-height: 18px; }
+
+/* ---- 🖥 小屏适配 (副屏 ≤720px, 由 <head> 脚本挂 .small-screen 类): 弹窗铺满 + 字体/按钮放大 ---- */
+.small-screen .modal-overlay { padding: 12px; }
+.small-screen .modal-box {
+  min-width: 0 !important; max-width: 100% !important; width: 100% !important;
+  box-sizing: border-box; max-height: 92vh;
+  min-height: 76vh;              /* 🖥 竖屏副屏: 弹窗纵向也铺开 */
+  padding: 18px 16px; gap: 14px;
+}
+.small-screen .modal-box h2 { font-size: 22px; }
+.small-screen #input-fields { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+.small-screen #input-fields .inp label { font-size: 17px; }
+.small-screen #input-fields .inp input { font-size: 22px; padding: 16px 14px; }
+.small-screen .modal-actions { gap: 10px; margin-top: auto; }
+.small-screen .modal-btn { font-size: 18px; padding: 14px 16px; }
+.small-screen .modal-actions .modal-btn { flex: 1 1 auto; text-align: center; }
+.small-screen .modal-box textarea { font-size: 15px; height: 44vh; padding: 12px; }
+.small-screen .modal-box pre { font-size: 14px; max-height: 40vh; }
+.small-screen .modal-msg { font-size: 14px; }
+.small-screen .nav2d-ctx { min-width: 220px; padding: 6px; }
+.small-screen .nav2d-ctx button { font-size: 16px; padding: 11px 14px; }
+.small-screen #toast { font-size: 15px; padding: 10px 16px; bottom: calc(var(--cnb-h, 0px) + 20px); top: auto; max-width: 92vw; box-sizing: border-box; }
+.small-screen #bind-panel { width: min(94vw, 88vh); padding: 14px; }
+.small-screen .bind-step { font-size: 15px; padding: 5px 10px; }
+.small-screen .bind-arrow { font-size: 14px; }
+.small-screen #reader-body { font-size: 17px; line-height: 1.8; padding: 14px; }
+.small-screen #reader-head { font-size: 15px; }
+.small-screen #reader-foot .r-page-btn { font-size: 16px; padding: 10px 20px; }
+/* ---- 🧭 底部悬浮条在窄屏/DSH 侧栏里的适配: 下拉框太窄会把皮肤名截断, 这里放宽并压紧 ---- */
+.small-screen #cube-navbar { left: 8px; right: 8px; bottom: 8px; max-width: none; gap: 3px; }
+.small-screen #cube-navbar .cnb-row { max-width: 100%; gap: 3px; padding: 3px 5px; }
+.small-screen #cube-navbar #cnb-skin { max-width: 38vw; }
+.small-screen #cube-navbar #cnb-tabs { max-width: 30vw; }
+.small-screen #cube-navbar #cnb-buf  { max-width: 34vw; }
+/* 按钮尺寸沿用基础值(已缩半), 窄屏只放宽下拉框宽度, 不再放大字号 */
+.small-screen #cube-navbar #cnb-mac { max-width: none; width: 19ch; min-width: 19ch; }
+.small-screen #cube-navbar #cnb-crumb { max-width: 100%; }
+/* 窄屏: 右上角「选中块快捷键」让开音效徽章, 否则两块叠在一起 */
+.small-screen #sel-shortcut { top: 8px; right: 52px; max-width: 40vw; font-size: 13px; padding: 6px 9px; }
+.small-screen #audio-badge { width: 28px; height: 28px; font-size: 14px; }
+.small-screen #tree-layer-dot { background: #8b96a8; }
+@media (max-width: 480px) {
+  /* 极窄 (侧栏收窄): 标签让位给控件, 按钮只保留图标+短词 */
+  #cube-navbar .cnb-row { gap: 3px; padding: 3px 4px; }
+  #cube-navbar .cnb-tag { display: none; }
+  #cube-navbar #cnb-skin { max-width: 44vw; }
+  #cube-navbar #cnb-tabs { max-width: 36vw; }
+  #cube-navbar #cnb-buf  { max-width: 40vw; }
+  #cube-navbar #cnb-mac  { width: 19ch; min-width: 19ch; max-width: none; }
+  /* MAC / 舍弃行的标签保留: 光看一串十六进制或数字不知道是干什么的 */
+  #cube-navbar #cnb-row-mac .cnb-tag,
+  #cube-navbar #cnb-row-partial .cnb-tag { display: inline; }
+  #cube-navbar #cnb-partial-slider { width: 80px; }
+  #cube-navbar .cnb-sep { display: none; }
+}
+/* 兜底: 视口真的很窄时同样生效 */
+@media (max-width: 700px) {
+  html:not(.small-screen) .modal-overlay { padding: 12px; }
+  html:not(.small-screen) .modal-box {
+    min-width: 0 !important; max-width: 100% !important; width: 100% !important;
+    box-sizing: border-box; max-height: 92vh; min-height: 76vh; padding: 16px 14px; gap: 14px;
+  }
+  html:not(.small-screen) #input-fields { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+  html:not(.small-screen) #input-fields .inp input { font-size: 20px; padding: 12px 14px; }
+  html:not(.small-screen) .modal-actions { margin-top: auto; }
+  html:not(.small-screen) .modal-btn { font-size: 17px; padding: 12px 16px; }
+}
+
+/* ---- Toast ---- */
+#toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: var(--bg-secondary); color: var(--green);
+  border: 1px solid var(--green); border-radius: var(--radius);
+  padding: 8px 20px; font-family: var(--font-mono); font-size: 13px;
+  z-index: 200; opacity: 0; pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+#toast.show { opacity: 1; }
+#toast.warn { color: var(--orange); border-color: var(--orange); }
+
+/* ---- Scrollbar ---- */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: var(--bg-primary); }
+::-webkit-scrollbar-thumb { background: var(--border-dim); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+/* Empty state */
+.empty-hint {
+  text-align: center; color: #555; padding: 30px;
+  font-size: 13px; line-height: 2;
+}
+
+
+/* 🏁 方向跑马灯: 贴在【魔方顶部边缘】(JS 每帧按投影定位), 只有一条灯带 */
+#nav-marquee {
+  position: fixed; height: 4px; border-radius: 2px;
+  pointer-events: none; z-index: 60; opacity: 0;
+  transition: opacity .16s ease;
+}
+#nav-marquee.on { opacity: 1; }
+/* 唯一灯带: 一道行进的亮带 (方向由运动方向表达 ✓) */
+#nav-marquee .nm-sweep {
+  position: absolute; inset: 0; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(0,212,255,.05), var(--accent) 45%, #eaffff 50%, var(--accent) 55%, rgba(0,212,255,.05));
+  box-shadow: 0 0 5px rgba(0,212,255,.55);
+}
+#nav-marquee.ltr .nm-sweep { animation: nmSweepLTR .8s cubic-bezier(.25,.75,.3,1) 1; }
+#nav-marquee.rtl .nm-sweep { animation: nmSweepRTL .8s cubic-bezier(.25,.75,.3,1) 1; }
+@keyframes nmSweepLTR { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes nmSweepRTL { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
+/* 方向标签: 浮在灯带上方 */
+#nav-marquee .nm-label {
+  position: absolute; bottom: 100%; left: 0; right: 0; margin-bottom: 3px;
+  text-align: center; white-space: nowrap;
+  font: 600 12px/16px system-ui, sans-serif; letter-spacing: 2px;
+  color: #d9f2ff; text-shadow: 0 0 4px rgba(0,212,255,.8);
+}
+#nav-marquee.below .nm-label { bottom: auto; top: 100%; margin-top: 3px; margin-bottom: 0; }   /* 灯带在魔方下方时, 标签跟着放下面 */
+#nav-marquee.ltr .nm-label { animation: nmFadeLTR .8s ease 1; }
+#nav-marquee.rtl .nm-label { animation: nmFadeRTL .8s ease 1; }
+@keyframes nmFadeLTR { 0% { opacity: 0; transform: translateX(-20px); } 30% { opacity: 1; transform: translateX(0); } 100% { opacity: .3; transform: translateX(14px); } }
+@keyframes nmFadeRTL { 0% { opacity: 0; transform: translateX(20px); }  30% { opacity: 1; transform: translateX(0); } 100% { opacity: .3; transform: translateX(-14px); } }
+
+/* ---- Cube Panel ---- */
+/* ── 🧭 递归 CUBE 2D 节点可视化 ── */
+#nav2d-panel {
+  position: fixed;
+  display: none;
+  left: 0; top: 0; right: 0; bottom: 0;
+  width: 100vw; height: 100vh;
+  background: linear-gradient(180deg,#0c1526 0%, #0f1c31 100%);
+  border: none; border-radius: 0;
+  box-shadow: 0 18px 50px -12px #000c;
+  margin: 0;
+  box-sizing: border-box;
+  overflow-y: auto; overflow-x: hidden;
+  z-index: 50;
+}
+#nav2d-panel::before {
+  content:''; position:sticky; top:0; display:block; height:1px;
+}
+/* 面网格居中, 更宽时两列 */
+#nav2d-panel .nav2d-body-outer { max-width: 560px; margin: 0 auto; }
+#nav2d-head { display:flex; align-items:center; gap:6px; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid #1c2c44; }
+#nav2d-head h3 { margin:0; font-size:14px; color:#8fd3ff; flex:1; letter-spacing:0.5px; }
+#nav2d-head { flex-wrap: nowrap; }
+#nav2d-head button { background:#12203a; border:1px solid #2c4570; border-radius:7px; color:#b5d6f2; padding:3px 10px; cursor:pointer; font-size:12px; transition:all .15s; flex-shrink:0; white-space:nowrap; }
+#nav2d-head button:hover { background:#1d3354; border-color:#3b5f96; }
+#nav2d-head button:disabled { opacity:.42; cursor:not-allowed; }
+#nav2d-head button.hot { border-color:#2da469; color:#7ff0b5; }
+/* ✏️ 方块编辑弹窗 */
+#modal-block-edit { z-index: 120; }
+#modal-block-edit .be-inp {
+  width:100%; font-size:14px; padding:7px 9px; border-radius:6px;
+  border:1px solid var(--border-dim); background:var(--bg-tertiary); color:#fff; outline:none;
+  font-family: var(--font-mono);
+}
+#modal-block-edit .be-inp:focus { border-color: var(--accent); }
+#modal-block-edit .be-dot {
+  width:26px; height:26px; border-radius:50%; cursor:pointer; padding:0;
+  border:2px solid #2c4570; background:#0e1a2c;
+}
+#modal-block-edit .be-dot[data-dot=""] { border-radius:6px; width:auto; padding:0 9px; font-size:11px; color:#9dc0e8; }
+#modal-block-edit .be-dot.on { border-color:#fff; box-shadow:0 0 0 2px #ffffff55; }
+#modal-block-edit .be-dot.on[data-dot=""] { border-color:#7fd1ff; box-shadow:0 0 0 2px #7fd1ff44; color:#fff; }
+#modal-block-edit .be-dot[data-dot="green"] { background:#2da469; }
+#modal-block-edit .be-dot[data-dot="yellow"] { background:#e0b52a; }
+#modal-block-edit .be-dot[data-dot="red"] { background:#e0433a; }
+#modal-block-edit .be-dot[data-dot=""] { background:#0e1a2c; }
+#nav2d-crumb { font-size:12px; color:#d5e3f2; margin-bottom:10px; padding:6px 8px; background:#0d1b30; border:1px solid #1f3350; border-radius:8px; }
+.nav2d-crumb-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.nav2d-crumb-path { display:flex; flex-wrap:wrap; align-items:center; gap:2px; word-break:break-all; }
+.nav2d-depth { font-size:11px; color:#ffd500; background:#2a2a12; border:1px solid #9a8a2a; padding:1px 8px; border-radius:11px; white-space:nowrap; font-weight:bold; }
+#nav2d-crumb .crumb-arrow { color:#4a6da8; margin:0 4px; }
+#nav2d-crumb .on { color:#ffd500; font-weight:bold; }
+#nav2d-info { font-size:12px; color:#86a9cf; margin-bottom:8px; min-height:16px; padding:3px 6px; }
+#nav2d-body {
+  display:grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, auto);
+  grid-template-areas:
+    "u  f  l"
+    "d  b  r";
+  gap: 12px;
+  align-items: start;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  min-width: 0;
+}
+#nav2d-panel .nav2d-face { width: 100%; min-width: 0; }
+.nav2d-face[data-area="u"] { grid-area: u; }
+.nav2d-face[data-area="l"] { grid-area: l; }
+.nav2d-face[data-area="f"] { grid-area: f; }
+.nav2d-face[data-area="r"] { grid-area: r; }
+.nav2d-face[data-area="d"] { grid-area: d; }
+.nav2d-face[data-area="b"] { grid-area: b; }
+.nav2d-face { position:relative; border:1px solid #1c2f4a; border-radius:10px; padding:3px; background:#0f1c31; transition:all .2s; }
+.nav2d-face-head { position:absolute; top:5px; left:0; right:0; text-align:center; z-index:2; pointer-events:none; font-size:10px; text-shadow:0 1px 3px #000,0 0 6px #000c; }
+.nav2d-face-head .cnt { display:none; }
+/* 与魔方对齐: 面头部的手势码 + 格子底部的手势码 */
+.nav2d-face-head .crumbb { font-size:9px; color:#9dc0e8; position:absolute; left:7px; top:6px; font-family:monospace; opacity:.9; }
+.nav2d-cell .g { color:#7fa3c9; font-size:9px; font-family:monospace; margin-top:2px; opacity:.85; text-align:left; display:block; min-height:10px; }
+.nav2d-grid { display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); gap:2.5px; aspect-ratio:1/1; width:100%; box-sizing:border-box; }
+.nav2d-cell { aspect-ratio:1/1; min-height:0; justify-content:center; align-items:center; padding:2px; }
+.nav2d-cell { aspect-ratio:1/1; min-height:0; justify-content:center; align-items:center; }
+.nav2d-face.is-cur { border-color: var(--fc); box-shadow:0 0 0 1px var(--fc), 0 4px 16px -4px var(--fc); background:linear-gradient(180deg,#142238,#0f1c31); }
+.nav2d-face-head { font-size:13px; font-weight:bold; margin-bottom:6px; color:var(--fc); display:flex; justify-content:space-between; align-items:center; }
+.nav2d-face-head .face-name::before { content:''; display:inline-block; width:10px; height:10px; border-radius:3px; background:var(--fc); margin-right:6px; vertical-align:-1px; }
+.nav2d-face-head .cnt { color:#6a87ac; font-weight:normal; font-size:11px; background:#0a1526; padding:1px 7px; border-radius:10px; }
+.nav2d-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
+.nav2d-cell { border:1px solid #243a5a; border-radius:7px; padding:5px 4px 4px; font-size:11px; cursor:default; position:relative; min-height:42px; background:#16243d; overflow:hidden; display:flex; flex-direction:column; transition:all .15s; }
+.nav2d-cell:hover { transform:translateY(-1px); }
+.nav2d-cell .t { display:block; font-size:13px; color:#dbe8f5; line-height:1.2; margin-top:3px; font-weight:600; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; white-space:normal; word-break:break-word; }
+.nav2d-cell .num { position:absolute; top:4px; left:6px; color:#ffd; font-weight:bold; font-size:15px; text-shadow:0 1px 2px #0008; }
+.nav2d-cell.action { border-color:#2da469; background:linear-gradient(160deg,#123a29,#0e2a20); }
+.nav2d-cell.two { border-color:#2a8ce0; background:linear-gradient(135deg,#123a29,#0b2440); }
+.nav2d-cell.two:hover { box-shadow:0 0 10px #2a8ce055; }
+.nav2d-cell.sub { border-color:#2a7fbf; background:linear-gradient(160deg,#12304f,#0b1f38); cursor:pointer; }
+.nav2d-cell.sub:hover { background:#17405e; box-shadow:0 0 10px #2a7fbf44; }
+.nav2d-cell.mode { border-color:#b05fa0; background:linear-gradient(160deg,#3a1a35,#24121f); }
+.nav2d-cell.other { border-color:#9a7a3a; background:linear-gradient(160deg,#3a2e12,#241d0b); }
+.nav2d-cell.empty { border-color:#2a3c58; background:#101d33; }
+.nav2d-cell.empty .t { color:#5a7596; }
+.nav2d-cell.is-sel { border-color:#ffd500 !important; box-shadow:0 0 0 2px #ffd500, 0 0 18px #ffd500cc !important; background:linear-gradient(160deg,#4a4a12,#3a3310) !important; transform:scale(1.05); z-index:2; }
+.nav2d-cell.is-sel .num { color:#ffe14d !important; font-size:17px !important; }
+.nav2d-cell.is-sel .t { color:#fff3c4 !important; }
+.nav2d-cell.is-sel .g { color:#ffe8a0 !important; }
+.nav2d-empty { color:#567; font-size:11px; text-align:center; padding:8px; grid-column:1/-1; }
+.nav2d-ctx { position:fixed; z-index:9999; background:#0e1828; border:1px solid #347; border-radius:8px; padding:5px; box-shadow:0 6px 24px #000c; min-width:170px; }
+.nav2d-ctx button { display:block; width:100%; background:transparent; border:none; color:#cfe6ff; text-align:left; padding:7px 12px; font-size:12px; cursor:pointer; border-radius:6px; }
+.nav2d-ctx button:hover { background:#1e3050; }
+
+/* 🧭 导航悬浮按钮条 (3D 树模式 / 全屏魔方下也能用; 挂在 #cube-panel 内) */
+/* 2026-12-13: 按钮整体缩到原来一半 (font 12→10 / padding 4,9→2,6), 并加展开收起与 MAC 行 */
+#cube-navbar {
+  position: absolute; left: 10px; bottom: 10px; z-index: 13;
+  display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
+  max-width: calc(100vw - 20px);
+  pointer-events: none;      /* 条与条之间的空隙不吃鼠标, 不挡魔方拖拽 */
+}
+/* 🔽 展开/收起: 常驻, 收起后整个按钮面板只剩这一颗 */
+#cube-navbar .cnb-toggle {
+  pointer-events: auto; flex-shrink: 0;
+  background: rgba(10,14,22,.82); border: 1px solid #33405a; border-radius: 5px;
+  color: #8fb6da; font-family: var(--font-mono); font-size: 10px; line-height: 1.2;
+  padding: 1px 6px; cursor: pointer; transition: all .15s;
+  box-shadow: 0 0 0 1px rgba(4,7,12,.55);
+}
+#cube-navbar .cnb-toggle:hover { background: #1d3354; border-color: #3b5f96; color: #cfe6ff; }
+#cube-navbar.collapsed .cnb-rows { display: none; }
+#cube-navbar .cnb-rows {
+  display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
+  max-width: 100%; pointer-events: none;
+}
+/* 🧩🖱 四条独立面板条: ①皮肤+缓冲 ②文件+增删 ③导航+导入导出 ④设备 MAC */
+#cube-navbar .cnb-row {
+  display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap;
+  max-width: calc(100vw - 20px); padding: 3px 5px; border-radius: 7px;
+  background: rgba(10,14,22,.82); border: 1px solid #33405a;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 0 0 1px rgba(4,7,12,.55), 0 0 10px rgba(20,40,80,.45);
+  pointer-events: auto;
+}
+#cube-navbar .cnb-row.alt { border-color: #2f5a86; }
+#cube-navbar .cnb-row.nav { border-color: #2c4570; }
+#cube-navbar .cnb-row.mac { border-color: #4d5f33; }
+#cube-navbar #cnb-crumb {
+  font-size: 10px; color: #8fd3ff; font-family: var(--font-mono);
+  padding: 0 4px 0 2px; max-width: 34vw; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-align: right;
+}
+#cube-navbar #cnb-skin, #cube-navbar #cnb-tabs, #cube-navbar #cnb-buf, #cube-navbar #cnb-mac {
+  background: #14243c; border: 1px solid #2f5a86; border-radius: 5px;
+  color: #9fd0f5; font-size: 10px; padding: 1px 4px; max-width: 22vw; line-height: 1.2;
+  font-family: var(--font-mono); cursor: pointer; outline: none;
+}
+#cube-navbar #cnb-skin { border-color: #6b4bd6; color: #c9b6ff; max-width: 12vw; }
+#cube-navbar #cnb-skin:hover { border-color: #8b6bf0; }
+#cube-navbar #cnb-tabs { border-color: #3f7a5c; color: #7ff0b5; }
+#cube-navbar #cnb-tabs:hover { border-color: #2da469; }
+#cube-navbar #cnb-buf:hover { border-color: #4a86c8; }
+#cube-navbar #cnb-skin option, #cube-navbar #cnb-tabs option, #cube-navbar #cnb-buf option { background: #0e1a2c; color: #cfe2f5; }
+#cube-navbar .cnb-tag {
+  font-size: 10px; color: #6f8fb5; flex-shrink: 0;
+  letter-spacing: .5px; padding: 0 1px;
+}
+#cube-navbar .cnb-tag.buf { color: #5fbf95; }
+#cube-navbar .cnb-sep { width: 1px; height: 12px; background: #2a3d5c; flex-shrink: 0; }
+#cube-navbar .cnb-btn {
+  background: #12203a; border: 1px solid #2c4570; border-radius: 5px;
+  color: #b5d6f2; padding: 1px 5px; font-size: 10px; line-height: 1.2; cursor: pointer;
+  transition: all .15s; white-space: nowrap; flex-shrink: 0;
+}
+#cube-navbar .cnb-btn:hover { background: #1d3354; border-color: #3b5f96; }
+#cube-navbar .cnb-btn:disabled { opacity: .4; cursor: not-allowed; }
+#cube-navbar .cnb-btn.hot { border-color: #2da469; color: #7ff0b5; }
+/* 📶 设备 MAC 输入 (可编辑: 写入 config.json 并用它启动/重启本地 BLE 监听) */
+#cube-navbar #cnb-mac {
+  width: 19ch; min-width: 19ch; flex: 0 0 auto; cursor: text; text-transform: uppercase;
+  border-color: #5d7a3f; color: #cfe8a8; letter-spacing: .2px;
+}
+#cube-navbar #cnb-mac::placeholder { color: #5f7a4a; text-transform: none; }
+#cube-navbar #cnb-mac.invalid { border-color: #b4533f; color: #ffb0a0; }
+#cube-navbar .cnb-mac-state { font-size: 10px; color: #7f9bbd; flex-shrink: 0; }
+#cube-navbar .cnb-mac-state.on  { color: #6ee7a8; }
+#cube-navbar .cnb-mac-state.off { color: #f0a35c; }
+/* ⏱ 超时舍弃: 滑块 + 数字框 (双向同步) */
+#cube-navbar .cnb-row.tune { border-color: #46567a; }
+#cube-navbar #cnb-partial-slider {
+  -webkit-appearance: none; appearance: none;
+  width: 96px; height: 3px; border-radius: 2px; background: #2c4570;
+  outline: none; cursor: pointer; flex-shrink: 0; margin: 0 2px;
+}
+#cube-navbar #cnb-partial-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 10px; height: 10px; border-radius: 50%;
+  background: #8fd3ff; border: 1px solid #0e1a2c; cursor: pointer;
+}
+#cube-navbar #cnb-partial-slider::-moz-range-thumb {
+  width: 10px; height: 10px; border-radius: 50%; background: #8fd3ff; border: 1px solid #0e1a2c; cursor: pointer;
+}
+#cube-navbar #cnb-partial {
+  width: 6.5ch; min-width: 6.5ch; flex: 0 0 auto; text-align: right;
+  background: #14243c; border: 1px solid #2f5a86; border-radius: 5px;
+  color: #9fd0f5; font-size: 10px; padding: 1px 3px; font-family: var(--font-mono);
+  cursor: text; outline: none; line-height: 1.2;
+  -moz-appearance: textfield; appearance: textfield;
+}
+/* 隐藏加减箭头: 6ch 宽放了箭头会把数字挤掉, 且滑块已经能快速调 */
+#cube-navbar #cnb-partial::-webkit-outer-spin-button,
+#cube-navbar #cnb-partial::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+#cube-navbar #cnb-partial:focus { border-color: #5a8ad0; }
+#cube-navbar .cnb-unit { font-size: 10px; color: #6f8fb5; flex-shrink: 0; }
+/* 全屏/纯树模式: 顶栏被隐藏, 但悬浮条必须还在 */
+body.cube-fullscreen #cube-navbar, body.tree-only #cube-navbar { display: flex !important; }
+
+/* 只用全屏 3D 魔方: 不需要侧边小魔方, cube-panel 始终全屏 */
+#cube-panel {
+  position: fixed; left: 0; top: 42px; right: 0; bottom: 0; width: auto; height: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #14142a;   /* 与 3D 场景背景统一, 避免色差黑边 */
+  z-index: 2; overflow: hidden;
+}
+#cube-panel.hidden { display: none; }
+/* 🏷 3D 树模式圆点 (纯色小圆点贴在当前方块的角上, 颜色=模式) */
+/* 🏷 层数标记 (左上后角, 颜色区分层数) */
+#tree-layer-dot {
+  position: absolute; width: 16px; height: 16px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700; color: #0b0e13; background: #6b7280;
+  z-index: 8; pointer-events: none; user-select: none;
+  box-shadow: 0 0 0 2px rgba(4,7,12,.62), 0 0 9px rgba(0,0,0,.5);
+  transition: background .18s ease;
+}
+/* 📦 信息包标记徽章 (左上角, 有标记时才显示) */
+#pkg-badge {
+  position: absolute; top: 12px; left: 14px; z-index: 9; display: none;
+  align-items: center; gap: 6px; max-width: 62%;
+  padding: 5px 11px; border-radius: 9px; font-size: 12px; line-height: 1.25;
+  background: rgba(10,14,22,.82); border: 1px solid #6b4bd6; color: #c9b6ff;
+  backdrop-filter: blur(4px); user-select: none; pointer-events: none;
+  box-shadow: 0 0 0 2px rgba(4,7,12,.55), 0 0 14px rgba(120,80,220,.35);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#pkg-badge.on { display: flex; }
+#pkg-badge b { color: #e6dcff; font-weight: 700; }
+/* 💡 手势进度指示灯 (3D 画布顶栏浮层): 每转 1 个原子动作亮 1 个灯, 满 4 个成组
+   ⚠️ 必须是浮层: body.tree-only 模式下 #toolbar 被 CSS 隐藏, 放顶栏里会看不见 */
+#gesture-lights {
+  position: absolute; top: 40px; left: 50%; transform: translateX(-50%);
+  z-index: 12; display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 12px; white-space: nowrap;
+  border: 1px solid #33405a; background: rgba(10,14,22,.82);
+  backdrop-filter: blur(4px); user-select: none; pointer-events: none;
+  box-shadow: 0 0 0 2px rgba(4,7,12,.55), 0 0 14px rgba(20,40,80,.45);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+#gesture-lights .gl-dot {
+  width: 11px; height: 11px; border-radius: 50%; display: inline-block;
+  background: #232a36; box-shadow: inset 0 0 0 1px #3a4353;
+  transition: background .1s ease, box-shadow .1s ease, transform .1s ease;
+}
+#gesture-lights .gl-dot.on {
+  background: #39a0ff; box-shadow: 0 0 7px rgba(57,160,255,.95); transform: scale(1.12);
+}
+#gesture-lights .gl-dot.on.full {
+  background: var(--green); box-shadow: 0 0 9px rgba(0,255,136,1);
+}
+#gesture-lights #gl-seq { font-size: 12px; color: #b9cbe4; letter-spacing: 1px; min-width: 0; }
+#gesture-lights #gl-need { font-size: 11px; font-style: normal; color: #6d7d95; margin-left: 2px; }
+#gesture-lights.cancel {
+  border-color: var(--red); box-shadow: 0 0 10px rgba(255,68,68,.55);
+}
+#gesture-lights.cancel .gl-dot {
+  background: var(--red); box-shadow: 0 0 9px rgba(255,68,68,.95); transform: scale(1.15);
+}
+#audio-badge {
+  position: absolute; top: 12px; right: 14px; z-index: 9; cursor: pointer;
+  width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+  background: rgba(10,14,22,.72); border: 1px solid #4a3d1e; color: #f5c76b; font-size: 15px;
+  backdrop-filter: blur(4px); user-select: none; pointer-events: auto;
+}
+#audio-badge:hover { background: rgba(20,28,42,.9); }
+#tree-mode-dot {
+  position: absolute; width: 11px; height: 11px; border-radius: 50%;
+  background: #6b7280; z-index: 8; pointer-events: none;
+  box-shadow: 0 0 0 2px rgba(4,7,12,.62), 0 0 9px rgba(0,0,0,.5);
+  transition: background .18s ease;
+}
+/* ── 只显示 3D 树 (body.tree-only): 其余面板隐藏, 元素保留在 DOM (JS 不受影响) ──
+   想恢复完整界面: 在 Console 执行 document.body.classList.remove('tree-only')
+   (或按 Ctrl+Shift+H 切换) */
+body.tree-only #toolbar,
+body.tree-only #action-panel,
+body.tree-only #gesture-panel,
+body.tree-only #nav2d-panel { display: none !important; }
+body.tree-only #cube-panel { top: 0 !important; }
+/* 魔方铺满整屏 (大图, 居中) */
+#cube-container {
+  width: 100%;
+  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;   /* 顶部有 #cube-info 占位行时允许收缩 */
+  margin: 0;
+  padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+#cube-info {
+  /* 🚫 以前是 position:absolute; top:8px —— 浮在画布上, 执行方块后那行
+     "🧭 ▶ crumb → action" 会压住魔方顶部。改成占位的一行: 在最上面,
+     魔方区域自动让出这 20 多像素, 永远不重叠。 */
+  position: static; order: -1; flex: 0 0 auto; width: 100%;
+  text-align: center; margin: 0 auto;
+  pointer-events: none; z-index: 5;
+  /* ⚠️ 高度必须有上限: 长动作文本(最长 401 字)若不截断会换 8 行 ≈150px,
+     把画布挤掉 22% → 魔方肉眼变小。这里固定一行, 全文放 title 悬停看。 */
+  max-height: 2.6em; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis;
+}
+/* 右上角: 当前选中块的绑定快捷键 (完整展开, 允许换行) */
+#sel-shortcut {
+  position: absolute; top: 8px; right: 12px; z-index: 12;
+  font-family: var(--font-mono); font-size: 16px; color: #eaffb0;
+  background: rgba(10,18,32,0.85); border: 1px solid #5a8a4a;
+  border-radius: 8px; padding: 8px 12px; max-width: 46vw;
+  text-align: right; line-height: 1.4;
+  word-wrap: break-word; overflow-wrap: break-word; white-space: normal;
+}
+/* 仅在 'cube-fullscreen' 全屏魔方时: 隐藏其它面板, 全屏无滚动 */
+body.cube-fullscreen #action-panel, body.cube-fullscreen #gesture-panel, body.cube-fullscreen #nav2d-panel { display: none !important; }
+/* 仅在全屏魔方时: 隐藏旧操作模式的按钮/指示器 (逻辑保留) */
+body.cube-fullscreen #btn-record-mode, body.cube-fullscreen #btn-toggle-expand, body.cube-fullscreen #btn-import, body.cube-fullscreen #btn-export-file, body.cube-fullscreen #btn-reset, body.cube-fullscreen #slot-sub-badge, body.cube-fullscreen #blind-badge { display: none !important; }
+body.cube-fullscreen { overflow: hidden; height: 100vh; }
+body.cube-fullscreen #workspace { height: 100vh; }
+#cube-container canvas { display: block; }
+#cube-info {
+  margin-top: 8px; padding: 0 16px;
+  text-align: center;
+  color: #9db; font-size: 13px;
+  font-family: var(--font-mono);
+  min-height: 20px; line-height: 1.4;
+  word-break: break-all; max-width: 90vw;
+}
+
+/* 窗口九宫格总览 (窗口模式, 平面显示, 覆盖整个屏幕) */
+#win-grid {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 100;
+  display: none; background: #0a0f14;
+  padding-top: 28px; /* 给顶部状态条留空间 */
+}
+#win-grid.active { display: block; }
+#win-grid-bar {
+  position: absolute; top: 0; left: 0; right: 0; height: 28px; z-index: 2;
+  background: #141c26; color: #7fd0ff; font-size: 12px;
+  display: flex; align-items: center; padding: 0 12px;
+  font-family: var(--font-mono);
+}
+#win-grid .grid-box {
+  display: grid; width: 100%; height: 100%;
+  grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+  gap: 4px; padding: 4px; box-sizing: border-box;
+}
+#win-grid .win-cell {
+  position: relative; border: 2px solid #2a3a4d; border-radius: 6px; overflow: hidden; cursor: pointer; background:#11161d;
+  min-width:0; min-height:0;
+}
+#win-grid .win-cell.sel { border-color: #ffd500; box-shadow: 0 0 12px #ffd50055; }
+#win-grid .win-cell img { width:100%; height:100%; object-fit: cover; display:block; }
+#win-grid .win-cell .cell-title {
+  position: absolute; left:0; right:0; top:0; padding:2px 6px; background: rgba(0,0,0,0.6);
+  color:#e2f0ff; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#win-grid .win-cell .cell-num { position:absolute; bottom:2px; right:4px; color:#7fd0ff; font-size:10px; }
+#win-grid .win-cell .cell-type { position:absolute; top:2px; right:4px; color:#ffd500; font-size:9px; letter-spacing:1px; }
+#win-grid-expand {
+  position: absolute; left: 0; right: 0; bottom: 0; top: 28px; z-index: 3;
+  background: rgba(10,15,20,0.96); display: flex; flex-direction: column;
+  overflow: hidden;
+}
+#win-expand-head {
+  padding: 8px 12px; font-size: 13px; color: #7fd0ff;
+  border-bottom: 1px solid #26364a; display:flex; align-items:center; gap:8px;
+}
+#win-expand-head .root { color:#fff; font-weight:600; }
+#win-expand-head .path { color:#8896a6; }
+#win-expand-list { flex:1; overflow-y:auto; padding: 6px; width:100%; height:100%; box-sizing:border-box; }
+#win-expand-list.win-expand-grid {
+  display:grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap:6px; align-content:start;
+}
+#win-expand-list .win-cell.sub-cell { position:relative; border:2px solid #2a3a4d; border-radius:6px; overflow:hidden; cursor:pointer; background:#11161d; min-width:0; min-height:120px; }
+#win-expand-list .win-cell.sub-cell:hover { border-color:#ffd500; }
+#win-expand-list .win-cell.sub-cell img { width:100%; height:100%; object-fit:cover; display:block; position:absolute; inset:0; }
+#win-expand-list .win-cell.sub-cell .cell-title { position:absolute; left:0; right:0; top:0; bottom:0; z-index:2; display:flex; align-items:center; justify-content:center;
+  text-align:center; background:rgba(0,0,0,0.4); padding:12px; font-size:15px; color:#fff; white-space:normal; word-break:break-word; }
+#win-expand-list .win-cell.sub-cell .cell-num { z-index:3; background:rgba(0,0,0,0.55); padding:1px 5px; border-radius:3px; }
+#win-expand-list .sub-item .nm { display:block; color:#eaf2fb; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#win-expand-list .sub-item .act { color:#ffd500; font-size:10px; }
+#win-expand-list .empty { grid-column:1/-1; color:#667; padding:24px; text-align:center; font-size:13px; }
+/* ── 📄 分页阅读器 (优化→前一页: Agent 回答一次一屏) ── */
+#toast.clickable { cursor:pointer; border:1px solid #ffd500aa; }
+#reader-overlay { position:fixed; inset:0; z-index:9990; background:rgba(6,10,16,.88); display:flex; align-items:center; justify-content:center; }
+#reader-overlay[hidden] { display:none; }
+#reader-box { width:min(860px, 92vw); height:min(78vh, 720px); background:#0d1420; border:1px solid #2a3a4d; border-radius:12px; display:flex; flex-direction:column; box-shadow:0 12px 48px rgba(0,0,0,.55); }
+#reader-head { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid #1d2a3a; font-size:13px; color:#eaf2fb; }
+#reader-head .r-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+#reader-head .r-time { color:#8896a6; font-size:11px; flex-shrink:0; }
+.r-nav-btn { background:#16202e; color:#eaf2fb; border:1px solid #2a3a4d; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; flex-shrink:0; }
+.r-nav-btn:hover { border-color:#ffd500; color:#ffd500; }
+.r-nav-btn:disabled { opacity:.35; cursor:default; }
+#reader-body { flex:1; overflow:hidden; padding:18px 22px; font:14px/1.75 ui-monospace, 'Cascadia Mono', Consolas, 'Noto Sans Mono CJK SC', monospace; color:#dbe7f5; white-space:pre-wrap; word-break:break-word; }
+#reader-foot { display:flex; align-items:center; justify-content:center; gap:14px; padding:10px; border-top:1px solid #1d2a3a; font-size:12px; color:#8896a6; }
+#reader-foot .r-page-btn { background:#16202e; color:#ffd500; border:1px solid #2a3a4d; border-radius:6px; padding:6px 16px; font-size:13px; cursor:pointer; }
+#reader-foot .r-page-btn:hover:not(:disabled) { border-color:#ffd500; }
+#reader-foot .r-page-btn:disabled { opacity:.3; cursor:default; }
+#reader-ind b { color:#ffd500; }
+</style>
+</head>
+<body class="tree-only">
+
+<!-- ============================================================ -->
+<!-- TOOLBAR                                                      -->
+<!-- ============================================================ -->
+<div id="toolbar">
+  <h1>🤖 Agent 管理器</h1>
+  <span id="mode-indicator" class="mode-badge" data-mode="action">🎮 动作模式</span>
+  <span id="slot-sub-badge" class="mode-badge sub-mode" style="display:none;">🔍 槽位</span>
+  <span id="blind-badge" class="mode-badge" style="display:none;border-color:var(--red);color:var(--red);background:rgba(255,68,68,0.08);">🔊 盲人模式</span>
+  <span id="nav-stream-badge" class="mode-badge" style="display:none;border-color:var(--blue);color:#7fd1ff;background:rgba(0,150,255,0.10);cursor:pointer;" title="递归 CUBE 导航流模式：体→面→块 每次转动手动实时导航 (点击关闭)">🧭 导航流</span>
+  <button class="toolbar-btn primary" id="btn-mode-switch" title="在 3D 导航模式 与 槽位显示模式 之间切换">🧭 3D导航</button>
+  <button class="toolbar-btn" id="btn-upload-bindlib" title="上传【绑定 分类/动作】文件 (config JSON, 含 customCategories 等)">📥 动作库</button>
+  <button class="toolbar-btn" id="btn-upload-cubetree" title="上传【3D树】文件 (.md 或 cube-tree JSON)" style="border-color:var(--orange);color:#ffd84d;">🧊 上传3D树</button>
+  <input type="file" id="file-upload-bindlib" accept=".json,application/json" style="display:none" />
+  <input type="file" id="file-upload-cubetree" accept=".md,.json,.md,.txt,text/markdown,application/json,text/plain" style="display:none" />
+  <button class="toolbar-btn" id="btn-export-tree-astext" title="把当前3D树导出为层层展开的树状文本 (.txt, 类似 tree 命令)">🌳 树状TXT</button>
+      <!-- 3D槽位模式已移除 (只保留3D树模式) -->
+  <button class="toolbar-btn" id="btn-download-bindlib" title="导出【分类/动作库】为 JSON (customCategories 等)">📤 动作库</button>
+  <button class="toolbar-btn" id="btn-download-cubetree" title="导出【3D树】为 cube-tree.json ({tree:…})" style="border-color:var(--orange);color:#ffd84d;">📤 存3D树</button>
+  <span class="spacer"></span>
+  <span id="binding-count">已绑: 0/324</span>
+  <button class="toolbar-btn" id="btn-toggle-expand" title="展开/折叠全部手势组">展开全部</button>
+  <button class="toolbar-btn" id="btn-import">📥 导入</button>
+  <button class="toolbar-btn primary" id="btn-export" title="直接保存到 config.json (Ctrl+点击预览)">📤 保存配置</button>
+  <button class="toolbar-btn" id="btn-export-file" title="导出配置文件 (下载 config.json)">📦 导出</button>
+  <button class="toolbar-btn danger" id="btn-reset">清空</button>
+  <button class="toolbar-btn" id="btn-toggle-cube">📦 隐藏魔方</button>
+  <button class="toolbar-btn" id="btn-cube-fullscreen" title="3D 魔方全屏 (Ctrl+Shift+F / !toggle-3d)">📐 3D全屏</button>
+  <button class="toolbar-btn" id="btn-nav2d" title="递归 CUBE 2D 节点可视化">🗺 2D</button>
+  <button class="toolbar-btn primary" id="btn-view2d3d" title="2D ↔ 3D 显示切换">🖥 转3D</button>
+  <button class="toolbar-btn" id="btn-nav3d" title="把递归 2D 贴到 3D 魔方六个面上">◈ 贴3D</button>
+  <button class="toolbar-btn" id="btn-record-mode" title="录入模式: 创建策略/交互快捷键">🎤 录入</button>
+  <button class="toolbar-btn" id="btn-block-textbind" title="文本/语音绑定到当前选中的3D块 (Ctrl+Shift+T)">🎤 绑块</button>
+  <button class="toolbar-btn" id="btn-md-cube" title="Markdown ↔ 3D 递归结构 双向转换 (导入/导出)">📄 MD⇄3D</button>
+  <button class="toolbar-btn view-btn active" data-view="0" title="左上前 (Alt+1)" style="display:none">◰</button>
+  <button class="toolbar-btn view-btn" data-view="1" title="右上前 (Alt+2)" style="display:none">◱</button>
+  <button class="toolbar-btn view-btn" data-view="2" title="左下前 (Alt+3)" style="display:none">◲</button>
+  <button class="toolbar-btn view-btn" data-view="3" title="右下前 (Alt+4)" style="display:none">◳</button>
+  <button class="toolbar-btn" id="btn-ble" style="border-color:var(--orange);color:var(--orange);">🔗 连接魔方</button>
+  <select class="bg-pick" id="bg-picker" title="切换网页背景">
+    <option value="bg-a">🖤 默认深紫</option>
+    <option value="bg-b">💜 暗紫星光</option>
+    <option value="bg-c">🌊 深海蓝</option>
+    <option value="bg-d">🌆 暮色红</option>
+    <option value="bg-e">🛰 科技网格</option>
+  </select>
+</div>
+
+<!-- ============================================================ -->
+<!-- WORKSPACE: 3-column layout                                   -->
+<!-- ============================================================ -->
+
+<div id="workspace">
+
+  <!-- LEFT: Action Library -->
+  <aside id="action-panel">
+    <div id="lib-tab-bar" class="lib-tab-bar">
+      <!-- 模式标签动态渲染 (见 lib/binder/init.js: renderModeTabs) -->
+    </div>
+    <input id="action-search" type="text" placeholder="🔍 搜索动作…" autocomplete="off" />
+    <div id="cat-pills"></div>
+    <div id="action-list"></div>
+  </aside>
+
+  <!-- RIGHT: Gesture Grid -->
+  <main id="gesture-panel"></main>
+
+  <!-- CUBE: 3D Preview Panel -->
+  <div id="cube-panel">
+    <div id="tree-mode-dot" data-mode="tree" title="3D 树"></div>
+    <div id="audio-badge" title="音效状态">🔈</div>
+    <div id="tree-layer-dot" data-depth="1" title="层数: 第 1 层">1</div>
+    <div id="pkg-badge" title="已标记的信息包 (到 dsh 会话方块执行「📦 信息包」投递)">📦 <b id="pkg-badge-text"></b></div>
+    <!-- 💡 手势进度指示灯 (浮层, 仅显示 3D 树时也可见): 转 1 次亮 1 个, 满 4 个成组; D'D'D'D' 撤回 -->
+    <div id="gesture-lights" title="手势进度：每转 1 次亮 1 个灯，满 4 个成组（选面 2 动 + 选块 2 动）；连转 D'D'D'D' 撤回">
+      <i class="gl-dot"></i><i class="gl-dot"></i><i class="gl-dot"></i><i class="gl-dot"></i>
+      <b id="gl-seq"></b><em id="gl-need">待输入</em>
+    </div>
+    <div id="cube-container"></div>
+    <div id="cube-info"></div>
+    <div id="sel-shortcut" title="当前选中块的绑定快捷键">—</div>
+    <!-- 🧭 导航悬浮按钮条: 默认 3D 全屏树模式下顶栏是隐藏的, 这排按钮始终可见 -->
+    <div id="cube-navbar">
+      <!-- 🔽 展开/收起: 常驻, 收起后只留这一颗 (状态下次打开仍保留) -->
+      <button id="cnb-toggle" class="cnb-toggle" title="收起 / 展开按钮面板">▼</button>
+      <div class="cnb-rows" id="cnb-rows">
+      <!-- ① 皮肤 + 缓冲区 -->
+      <div class="cnb-row" id="cnb-row-skin">
+        <span class="cnb-tag">🎨</span>
+        <select id="cnb-skin" title="皮肤 / 主题: 影响魔方六面配色、网格、内胆、背景与整个界面配色"></select>
+        <span class="cnb-sep"></span>
+        <span class="cnb-tag buf">🧩 缓冲</span>
+        <select id="cnb-tabs" title="缓冲区: 固定 9 槽 — 手势 LL&#39; + 1~9 一一对应&#10;槽1 = 主树; 槽2..9 = 工作副本 (空槽也照样切 = 空的可编辑视图)&#10;编辑只写 buffers-cache, 📤导出 才写回来源文件&#10;从 📄 文件列表选文件 = 复制一份进当前槽 (不同槽可导入同一文件)"></select>
+        <button class="cnb-btn" data-nav="close" title="清空当前缓冲区 (回到空缓冲区; 磁盘文件不受影响; 槽1 主树不可清空)">✕</button>
+      </div>
+      <!-- ② 文件列表 + 增删 -->
+      <div class="cnb-row alt" id="cnb-row-file">
+        <span class="cnb-tag">📄 文件</span>
+        <select id="cnb-buf" title="文件列表 (磁盘上的树文件): 选一个 = 复制一份导入【当前缓冲区】&#10;文件与缓冲区不绑定 — 不同缓冲区可导入同一个文件&#10;右侧 ＋新建 / ✎改名 / 🗑删 直接操作文件"></select>
+        <button class="cnb-btn" data-nav="filecreate" title="新建树文件 (存到 exports/, 空树)">＋新建</button>
+        <button class="cnb-btn" data-nav="filerename" title="重命名文件列表里当前选中的文件 (磁盘改名, 缓冲区来源同步)">✎改名</button>
+        <button class="cnb-btn" data-nav="filedelete" title="删除文件列表里当前选中的文件 (移入 exports/.trash 回收站; 已导入缓冲区的副本不受影响)">🗑删</button>
+      </div>
+      <!-- ③ 导航 + 导入导出 -->
+      <div class="cnb-row nav" id="cnb-row-nav">
+        <!-- 按钮在前, 路径放末尾: 路径长短变化时按钮位置不动 -->
+        <button class="cnb-btn" data-nav="back" title="返回上一级 (父体) — Alt+↑">⬆ 上一级</button>
+        <button class="cnb-btn" data-nav="down" title="进入当前选中块的下一级 (子体) — Alt+↓">⬇ 下一级</button>
+        <button class="cnb-btn" data-nav="edit" title="编辑当前方块 (名称 / 动作 / 圆点) — Alt+Enter">✏️ 编辑</button>
+        <button class="cnb-btn" data-nav="root" title="回到根层 (仓库)">⌂ 根</button>
+        <span class="cnb-sep"></span>
+        <button class="cnb-btn" data-nav="import" title="导入本地文件 (.json / .md) → 复制进当前缓冲区">📥 导入</button>
+        <button class="cnb-btn" data-nav="export" title="导出 = 把当前缓冲区写回它的来源文件 (不新建文件)">📤 导出</button>
+        <button class="cnb-btn" data-nav="reload" title="重载当前缓冲区 (从它自己的缓存/来源文件)">⟳</button>
+        <button class="cnb-btn" data-nav="help" title="使用说明: 使用技巧 + 常用按键 + 手势速查">❓ 说明</button>
+        <span class="cnb-sep"></span>
+        <span id="cnb-crumb" title="当前路径与选中块">仓库</span>
+      </div>
+      <!-- ④ 设备 MAC: 填入后点「连接」= 写入 config.json 并用它启动/重启本地 BLE 监听 -->
+      <div class="cnb-row mac" id="cnb-row-mac">
+        <span class="cnb-tag">📶 MAC</span>
+        <input id="cnb-mac" type="text" spellcheck="false" autocomplete="off" maxlength="17"
+               placeholder="AA:BB:CC:DD:EE:FF"
+               title="设备蓝牙 MAC (格式 AA:BB:CC:DD:EE:FF)。回车或点「连接」= 写入 config.json 并用它启动本地 BLE 监听">
+        <button class="cnb-btn" id="cnb-mac-connect" title="用这个 MAC 启动/重启本地 BLE 监听 (gan-ble.py)">🔗 连接</button>
+        <span id="cnb-mac-state" class="cnb-mac-state" title="本地 BLE 监听状态">—</span>
+      </div>
+      <!-- ⑤ 超时舍弃: 半截 token 活多久 (config.json navPartialMs) — 拖动即时生效并写盘 -->
+      <div class="cnb-row tune" id="cnb-row-partial">
+        <span class="cnb-tag">⏱ 舍弃</span>
+        <input id="cnb-partial-slider" type="range" min="200" max="5000" step="50" autocomplete="off"
+               title="超时舍弃: 半截动作超过这个时长就丢弃 (200–5000ms)。拖动即时生效并写入 config.json">
+        <input id="cnb-partial" type="number" min="200" max="5000" step="50" autocomplete="off"
+               title="超时舍弃时长(毫秒)。可直接输入, 回车生效">
+        <span class="cnb-unit">ms</span>
+        <span id="cnb-partial-state" class="cnb-mac-state" title="写入状态">—</span>
+      </div>
+      </div><!-- /#cnb-rows -->
+    </div>
+    <!-- 窗口九宫格总览 (窗口模式, 每格一个窗口实时画面) -->
+    <div id="win-grid" class="hidden-grid">
+      <div id="win-grid-bar" class="base">🧊 窗口模式 — 加载中…</div>
+      <div id="win-grid-expand" style="display:none;">
+        <div id="win-expand-head"></div>
+        <div id="win-expand-list"></div>
+      </div>
+      <!-- 9 格由 winmode.js 动态填充 -->
+    </div>
+  </div>
+
+  <!-- 🧭 递归 CUBE 2D 节点可视化 (体→面→块) -->
+  <div id="nav2d-panel">
+    <div id="nav2d-head">
+      <h3>🧭 递归 CUBE 2D</h3>
+      <button id="nav2d-back" data-nav="back" title="返回上一级 (父体)">⬆ 上一级</button>
+      <button id="nav2d-down" data-nav="down" title="进入当前选中块的下一级 (子体)">⬇ 下一级</button>
+      <button id="nav2d-edit" data-nav="edit" title="编辑当前方块 (名称 / 动作 / 圆点)">✏️ 编辑</button>
+      <button id="nav2d-reroot" data-nav="root" title="回到根层 (仓库)">⌂ 根</button>
+    </div>
+    <div id="nav2d-crumb">仓库</div>
+    <div id="nav2d-info"></div>
+    <div id="nav2d-body"></div>
+  </div>
+
+</div>
+
+<!-- ============================================================ -->
+<!-- BLOCK EDIT MODAL — ✏️ 编辑当前方块 (名称/动作/圆点)           -->
+<!-- ============================================================ -->
+<div id="modal-block-edit" class="modal-overlay">
+  <div class="modal-box" style="min-width:420px;max-width:560px;">
+    <h2>✏️ 编辑方块</h2>
+    <div id="be-info" style="font-size:12px;color:var(--text-secondary);line-height:1.7;"></div>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-secondary);">
+        名称 (显示在方块上)
+        <input id="be-label" class="be-inp" type="text" placeholder="例如：打开终端">
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-secondary);">
+        动作 (快捷键 / =文本 / !脚本 / #goto:U3 / /api/…)
+        <input id="be-action" class="be-inp" type="text" placeholder="例如：Super+2 或 =hello 或 #goto:F1">
+      </label>
+      <div style="display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-secondary);">
+        <span>圆点</span>
+        <div id="be-dot" style="display:flex;gap:6px;align-items:center;">
+          <button class="be-dot on" data-dot="" title="自动 (子体蓝 / 其它白)">自动</button>
+          <button class="be-dot" data-dot="green" title="绿色"></button>
+          <button class="be-dot" data-dot="yellow" title="黄色"></button>
+          <button class="be-dot" data-dot="red" title="红色"></button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-msg" id="be-msg"></div>
+    <div class="modal-actions">
+      <button class="modal-btn" id="be-newsub" style="border-color:#2da469;color:#7ff0b5;margin-right:auto;">📂 新建下一级</button>
+      <button class="modal-btn" id="be-clear" style="border-color:#e0433a;color:#ff8b84;">🗑 清空方块</button>
+      <button class="modal-btn" id="be-cancel">取消</button>
+      <button class="modal-btn primary" id="be-save">💾 保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- HELP MODAL — ❓ 使用说明 / 使用技巧 / 常用按键                -->
+<!-- ============================================================ -->
+<div id="modal-help" class="modal-overlay">
+  <div class="modal-box">
+    <h2>❓ 使用说明 · 快捷键 · 手势速查</h2>
+    <div class="help-grid">
+
+      <div class="help-card">
+        <h3>🖱 鼠标</h3>
+        <div class="hl"><span class="k"><kbd>左键拖拽</kbd></span><span class="d">全方位旋转魔方 (上下左右 + 俯视/仰视)</span></div>
+        <div class="hl"><span class="k"><kbd>点击方块</kbd></span><span class="d"><b>只选中</b>, 不执行 (执行用 <kbd>RR'+1</kbd> 或左墙按钮)</span></div>
+        <div class="hl"><span class="k"><kbd>点击子体块</kbd></span><span class="d">在 2D 面板里下钻; 3D 里用底栏 <kbd>⬇下一级</kbd></span></div>
+        <div class="hl"><span class="k"><kbd>右键方块</kbd></span><span class="d">2D 面板: 新建/设置动作/挂子体/清空</span></div>
+      </div>
+
+      <div class="help-card">
+        <h3>⌨️ 常用按键</h3>
+        <div class="hl"><span class="k"><kbd>Alt</kbd><kbd>↑</kbd></span><span class="d">返回上一级</span></div>
+        <div class="hl"><span class="k"><kbd>Alt</kbd><kbd>↓</kbd></span><span class="d">进入当前选中块的下一级</span></div>
+        <div class="hl"><span class="k"><kbd>Alt</kbd><kbd>Enter</kbd></span><span class="d">编辑当前方块 (名称 / 动作 / 圆点)</span></div>
+        <div class="hl"><span class="k"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd></span><span class="d">3D 魔方全屏 开/关</span></div>
+        <div class="hl"><span class="k"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>H</kbd></span><span class="d">只显示 3D 树 / 显示完整界面</span></div>
+        <div class="hl"><span class="k"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>A</kbd></span><span class="d">光圈自动跟随 开/关 (转面时镜头是否跟着转)</span></div>
+        <div class="hl"><span class="k"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>M</kbd></span><span class="d">音效 开/关</span></div>
+        <div class="hl"><span class="k"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>S</kbd></span><span class="d">截图当前 3D 树 (下载 PNG)</span></div>
+        <div class="hl"><span class="k"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd></span><span class="d">文本/语音绑定到当前块</span></div>
+        <div class="hl"><span class="k"><kbd>Alt</kbd>/<kbd>Shift</kbd>/<kbd>1-6</kbd></span><span class="d">切换标准视角 1–6</span></div>
+      </div>
+
+      <div class="help-card">
+        <h3>🧊 手势 · 导航</h3>
+        <div class="hl"><span class="k"><kbd>面名×2</kbd></span><span class="d">选面: <kbd>U U</kbd> <kbd>D D</kbd> <kbd>F F</kbd> <kbd>B B</kbd> <kbd>R R</kbd> <kbd>L L</kbd></span></div>
+        <div class="hl"><span class="k"><kbd>两动数字</kbd></span><span class="d">选块: 1 <kbd>UU</kbd> · 2 <kbd>UU'</kbd> · 3 <kbd>U'U</kbd> · 4 <kbd>U'U'</kbd> · 5 <kbd>DD</kbd> · 6 <kbd>DD'</kbd> · 7 <kbd>D'D</kbd> · 8 <kbd>D'D'</kbd> · 9 <kbd>UD</kbd></span></div>
+        <div class="hl"><span class="k"><kbd>4 动一组</kbd></span><span class="d">选面 2 动 + 选块 2 动 = 一组; 不会超时丢弃</span></div>
+        <div class="hl"><span class="k"><kbd>D'</kbd>×4</span><span class="d"><b>撤回</b>: 丢掉半截手势并回到手势前的位置</span></div>
+      </div>
+
+      <div class="help-card">
+        <h3>⤴ 手势 · 命令 (前缀 + 数字两动)</h3>
+        <div class="hl"><span class="k"><kbd>RR'</kbd>+1</span><span class="d">执行 / 下钻</span></div>
+        <div class="hl"><span class="k"><kbd>RR'</kbd>+2</span><span class="d">强制下钻 (无子体则自动新建)</span></div>
+        <div class="hl"><span class="k"><kbd>RR'</kbd>+3</span><span class="d">返回上一层</span></div>
+        <div class="hl"><span class="k"><kbd>RR'</kbd>+4</span><span class="d">回根层</span></div>
+        <div class="hl"><span class="k"><kbd>RR'</kbd>+5</span><span class="d">2D 词汇表 (选词绑到当前格)</span></div>
+        <div class="hl"><span class="k"><kbd>RR'</kbd>+6</span><span class="d">导出 = 把当前缓冲区<b>写回来源文件</b> (同底栏 📤导出, 不新建文件)</span></div>
+        <div class="hl"><span class="k"><kbd>RR'</kbd>+7</span><span class="d">重复执行上一个方块</span></div>
+        <div class="hl"><span class="k"><kbd>RR'</kbd>+8</span><span class="d">文本 / 语音绑定到当前块</span></div>
+        <div class="hl"><span class="k"><kbd>RR'</kbd>+9</span><span class="d">导出全树词汇 (xlsx)</span></div>
+        <div class="hl"><span class="k"><kbd>R'R</kbd>+1~6</span><span class="d">切换视角 1–6</span></div>
+      </div>
+
+      <div class="help-card">
+        <h3>🧩 手势 · 缓冲区 (LL')</h3>
+        <div class="hl"><span class="k"><kbd>LL'</kbd>+1</span><span class="d">主树 <code>cube-tree.json</code></span></div>
+        <div class="hl"><span class="k"><kbd>LL'</kbd>+2~9</span><span class="d">切到缓冲区槽 2–9 (空槽也切 = 空的可编辑视图)</span></div>
+        <div class="tip">槽 ↔ 文件互不绑定: 从 📄 文件列表选文件 = 复制一份进当前槽; 不同槽可导入同一文件; 编辑只写缓冲区私有缓存, <b>📤导出</b> 才写回来源文件。</div>
+      </div>
+
+      <div class="help-card">
+        <h3>🧹 手势 · 维护 (LL = L'→L)</h3>
+        <div class="hl"><span class="k"><kbd>LL</kbd>+1</span><span class="d">撤回最近的清除</span></div>
+        <div class="hl"><span class="k"><kbd>LL</kbd>+2 / +3</span><span class="d">清除子体 / 全部清除</span></div>
+        <div class="hl"><span class="k"><kbd>LL</kbd>+4 / +5</span><span class="d">标记交换源 / 执行交换</span></div>
+        <div class="hl"><span class="k"><kbd>LL</kbd>+6</span><span class="d">文件表开关</span></div>
+        <div class="hl"><span class="k"><kbd>LL</kbd>+7 / +8</span><span class="d">爆炸图 / 截图 3D 树</span></div>
+        <div class="hl"><span class="k"><kbd>LL</kbd>+9</span><span class="d">📦 信息包 标记/取消</span></div>
+      </div>
+
+      <div class="help-card wide">
+        <h3>💡 使用技巧</h3>
+        <div class="hl"><span class="k">底栏三条</span><span class="d">① 皮肤 + 缓冲区 ② 文件列表 + 增删 ③ 导航 + 导入导出 + 说明</span></div>
+        <div class="hl"><span class="k">只选中不执行</span><span class="d">鼠标点方块只移动光圈; 真正执行 = <kbd>RR'</kbd>+1 或点左墙按钮, 避免误触发</span></div>
+        <div class="hl"><span class="k">路径在行末</span><span class="d">路径太长只会出现省略号, 按钮位置不跳动 (悬停可看全)</span></div>
+        <div class="hl"><span class="k">🗑删除可救</span><span class="d">删除的文件进 <code>exports/.trash/</code>, 需要时可手动拷回</span></div>
+        <div class="hl"><span class="k">✕ 清空槽</span><span class="d">只清空缓冲区, 磁盘文件不动; 槽1 = 主树不可清空</span></div>
+        <div class="hl"><span class="k">输入框里</span><span class="d"><kbd>LLLL</kbd> = 回车提交 · <kbd>L'L'L'L'</kbd> = 取消</span></div>
+      </div>
+
+    </div>
+    <div class="modal-actions">
+      <button class="modal-btn primary" id="help-close">知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- IMPORT MODAL                                                 -->
+<!-- ============================================================ -->
+<div id="modal-import" class="modal-overlay">
+  <div class="modal-box">
+    <h2>📥 导入手势配置</h2>
+    <p style="font-size:12px;color:var(--text-secondary);">
+      粘贴 config.json 的完整内容，或仅 gestures 数组。<br>
+      仅导入对立面 (U↔D,F↔B) 或同面同向 (UU等) + 后2步 (R/L) 的手势。
+    </p>
+    <textarea id="import-textarea" placeholder='[{"sequence":["U","U","U","U"],"action":"Return","label":"回车"}, ...]'></textarea>
+    <input type="file" id="import-file" accept=".json" />
+    <div class="modal-msg" id="import-msg"></div>
+    <div class="modal-actions">
+      <button class="modal-btn" id="import-cancel">取消</button>
+      <button class="modal-btn primary" id="import-apply">应用导入</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- MD⇄3D MODAL: Markdown ↔ 3D 递归结构 双向转换               -->
+<!-- ============================================================ -->
+<div id="modal-md3d" class="modal-overlay">
+  <div class="modal-box" style="min-width:560px;max-width:720px;">
+    <h2>📄 Markdown ↔ 3D 递归结构</h2>
+    <p style="font-size:12px;color:var(--text-secondary);line-height:1.6;">
+      ① 把 Markdown/网页大纲贴到下方 → <b style="color:var(--accent);">【转成3D导入】</b> 存为 3D 递归结构。<br>
+      &nbsp;&nbsp;· 列表项 = 一个块；<code style="color:var(--green);">标签 :: 动作</code> 区分内容/动作<br>
+      &nbsp;&nbsp;· 缩进嵌套 = 子体（挂到上一块的子体）；<code style="color:var(--green);">[U3]</code> 可精确定位面+块号<br>
+      &nbsp;&nbsp;· 超过 54 个条目自动滚入"更多"子体
+      ② 点击 <b style="color:var(--green);">【导出Markdown】</b> 把当前 3D 结构存成 .md 文件/文本。
+    </p>
+    <textarea id="md3d-text" placeholder="# 标题&#10;- 条目1 :: Super+1&#10;- 条目2&#10;  - 子项 :: =文本" style="height:220px;"></textarea>
+    <div style="display:flex;gap:8px;padding:4px 0 0;">
+      <button class="modal-btn" id="md3d-export" style="border-color:var(--green);color:var(--green);">📤 导出Markdown</button>
+      <button class="modal-btn" id="md3d-download" style="border-color:var(--blue);color:#7fd1ff;">💾 下载.md</button>
+    </div>
+    <div class="modal-msg" id="md3d-msg"></div>
+    <div class="modal-actions">
+      <button class="modal-btn" id="md3d-cancel">取消</button>
+      <button class="modal-btn primary" id="md3d-import" style="border-color:var(--accent);color:#7fd1ff;">转成3D导入</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- EXPORT MODAL                                                 -->
+<!-- ============================================================ -->
+<div id="modal-export" class="modal-overlay">
+  <div class="modal-box">
+    <h2>📤 导出手势配置</h2>
+    <p style="font-size:12px;color:var(--text-secondary);">
+      可直接替换 config.json 中的 <code style="color:var(--green);">gestures</code> 数组。
+    </p>
+    <pre id="export-preview"></pre>
+    <div class="modal-actions">
+      <button class="modal-btn" id="export-cancel">关闭</button>
+      <button class="modal-btn primary" id="export-clipboard">📋 复制</button>
+      <button class="modal-btn primary" id="export-download">💾 下载 JSON</button>
+      <button class="modal-btn primary" id="export-save-server" style="border-color:var(--green);color:var(--green);">💾 保存到服务器</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- CONFIRM MODAL                                                 -->
+<!-- ============================================================ -->
+<div id="modal-confirm" class="modal-overlay">
+  <div class="modal-box" style="min-width:380px;max-width:440px;">
+    <h2 id="confirm-title">⚠️ 确认操作</h2>
+    <p id="confirm-message" style="font-size:13px;color:var(--text-secondary);margin:8px 0 14px;line-height:1.5;"></p>
+    <div class="modal-actions">
+      <button class="modal-btn" id="confirm-cancel">取消</button>
+      <button class="modal-btn danger" id="confirm-ok">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 通用输入框模态 (新建分类/动作用) ============ -->
+<div id="modal-input" class="modal-overlay">
+  <div class="modal-box" style="min-width:400px;max-width:480px;">
+    <h2 id="input-title">输入</h2>
+    <div id="input-fields" style="display:flex;flex-direction:column;gap:10px;margin:6px 0 14px;"></div>
+    <div class="modal-actions">
+      <button class="modal-btn" id="input-cancel">取消</button>
+      <button class="modal-btn primary" id="input-ok">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- BLE CONNECTION MODAL                                          -->
+<!-- ============================================================ -->
+<div id="modal-ble" class="modal-overlay">
+  <div class="modal-box" style="min-width:420px;max-width:520px;">
+    <h2>🔗 蓝牙魔方连接</h2>
+    <div id="ble-status-line" style="padding:6px 10px;border-radius:4px;font-size:12px;font-family:var(--font-mono);background:var(--bg-tertiary);border-left:3px solid var(--red);">未连接</div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+      <input id="ble-mac" type="text" placeholder="MAC (自动获取)" autocomplete="off"
+        style="flex:1;min-width:130px;padding:4px 8px;font-size:11px;font-family:var(--font-mono);background:var(--bg-tertiary);color:var(--green);border:1px solid var(--border-dim);border-radius:3px;outline:none;" />
+      <button class="modal-btn primary" id="ble-connect-btn">扫描连接</button>
+      <button class="modal-btn danger" id="ble-disconnect-btn" disabled>断开</button>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+      <button class="modal-btn" id="ble-local-btn" title="启动本地 BlueZ 监听 (gan-ble.py, 不依赖浏览器蓝牙)" style="border-color:var(--accent);color:var(--accent);">📡 本地监听</button>
+      <span id="ble-local-status" style="font-size:11px;color:var(--text-secondary);"></span>
+    </div>
+    <div id="ble-battery" style="font-size:11px;color:var(--text-secondary);min-height:16px;"></div>
+    <div id="ble-hardware" style="font-size:10px;color:var(--text-secondary);min-height:14px;"></div>
+    <div style="font-size:10px;color:var(--text-secondary);margin-top:4px;">最近移动:</div>
+    <div id="ble-moves" style="font-size:15px;min-height:22px;color:var(--text-primary);word-break:break-all;"></div>
+    <div class="modal-actions">
+      <button class="modal-btn" id="ble-close-btn">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TOAST                                                        -->
+<!-- ============================================================ -->
+<!-- ============================================================ -->
+<!-- RECORD MODE MODAL (录入模式)                                 -->
+<!-- ============================================================ -->
+<div id="modal-record" class="modal-overlay">
+  <div class="modal-box" style="min-width:420px;max-width:500px;">
+    <h2>🎤 录入模式</h2>
+    <div style="font-size:12px;color:var(--text-secondary);margin-bottom:10px;">
+      创建策略或交互快捷键。先选类型 → 转手势选槽位 → 输入快捷键 → 创建。
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <button class="modal-btn" id="record-type-vocab" style="flex:1;">📖 策略</button>
+      <button class="modal-btn" id="record-type-interact" style="flex:1;">💬 交互</button>
+    </div>
+    <div id="record-slot" style="font-size:12px;color:var(--accent);padding:6px 8px;background:var(--bg-tertiary);border-radius:4px;margin-bottom:10px;">未选择 (转手势选槽位)</div>
+    <input id="record-text" type="text" placeholder="输入快捷键 (或语音)" autocomplete="off"
+      style="width:100%;padding:6px 8px;font-size:13px;font-family:var(--font-mono);background:var(--bg-tertiary);color:var(--green);border:1px solid var(--border-dim);border-radius:3px;outline:none;margin-bottom:10px;" />
+    <div class="modal-actions">
+      <button class="modal-btn" id="record-cancel">取消</button>
+      <button class="modal-btn primary" id="record-create" style="border-color:var(--green);color:var(--green);">✓ 创建</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- ============================================================ -->
+<!-- JAVASCRIPT                                                   -->
+<!-- ============================================================ -->
+<script src="aes-js.min.js"></script>
+<script src="lib/cube-protocol.js"></script>
+<script src="lib/gesture-engine.js?v=202609132330"></script>
+<script src="lib/cube-navigator.js?v=202612131730"></script>
+<script src="lib/md-cube.js?v=202609132330"></script>
+<!-- 📦 three.js 内置 (原来走 CDN → 断网就 404 → 没有 3D ✗) -->
+<script src="lib/three.min.js?v=r135-local"></script>
+<script>
+// ================================================================
+// binder.html 主逻辑已拆分为 lib/binder/ 下 10 个模块 (见 scripts/split-binder.py)
+// 加载顺序即依赖顺序: encoding→state→data→bindings→render→dragdrop→cube3d→ble→commands→init
+// 原 683-5953 行内联 IIFE 逻辑已迁移, 行为零变化
+// ================================================================
+</script>
+<script src="lib/binder/encoding.js?v=202609132330"></script>
+<script src="lib/binder/state.js?v=202609132330"></script>
+<script src="lib/binder/data.js?v=privacy-001"></script>
+<script src="lib/binder/bindings.js?v=focus-012"></script>
+<script src="lib/binder/render.js?v=202609132330"></script>
+<script src="lib/binder/dragdrop.js?v=202609132330"></script>
+<script src="lib/binder/cube3d.js?v=quiet-001"></script>
+<script src="lib/binder/ble.js?v=privacy-001"></script>
+<script src="lib/binder/commands.js?v=privacy-001"></script>
+<script src="lib/binder/init.js?v=modal-001"></script>
+<script src="lib/binder/boardui.js?v=modal-001"></script>
+<script src="lib/binder/modelib.js?v=202609132330"></script>
+<script src="lib/binder/winmode.js?v=modal-001"></script>
+<script src="lib/binder/nav2d.js?v=modal-001"></script>
+
+<!-- ============================================================ -->
+<!-- BIND MODE OVERLAY                                            -->
+<!-- ============================================================ -->
+<div id="bind-overlay">
+  <div id="bind-panel">
+    <div id="bind-steps">
+      <span class="bind-step" data-step="0">①选分类</span>
+      <span class="bind-arrow">→</span>
+      <span class="bind-step" data-step="1">②选动作</span>
+      <span class="bind-arrow">→</span>
+      <span class="bind-step" data-step="2">③选槽位</span>
+      <span class="bind-arrow">→</span>
+      <span class="bind-step" data-step="3">④确认</span>
+    </div>
+    <div id="bind-info"></div>
+    <div id="bind-addbar" style="text-align:center;margin:4px 0 8px;">
+      <button class="modal-btn" id="bind-new-cat" title="新建分类">＋ 新建分类</button>
+      <button class="modal-btn" id="bind-new-act" title="在当前分类新建动作">＋ 新建动作</button>
+    </div>
+    <div id="bind-content"></div>
+    <div id="bind-hint"></div>
+    <div class="modal-actions" style="justify-content:center;margin-top:12px;">
+      <button class="modal-btn danger" id="bind-cancel-btn" title="退出绑定模式 (也可手势 L'L'L'L')">✕ 取消/关闭</button>
+    </div>
+    <div style="text-align:center;font-size:12px;color:var(--text-secondary);margin-top:6px;">
+      退出手势: <code style="color:var(--red);font-weight:bold;">L'L'L'L'</code> 或 点击 ✕
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- MODE LIBRARY MODAL (模式库: 下载/启用可选模式)            -->
+<!-- ============================================================ -->
+<div id="modal-mode-library" class="modal-overlay">
+  <div class="modal-box" style="max-width:520px;">
+    <h2>📦 模式库</h2>
+    <p style="font-size:12px;color:var(--text-secondary);">默认仅启用动作模式。可从这里启用/停用其它模式 (交互 / Emacs / 安卓)，设置保存到 config.json。</p>
+    <div id="mode-lib-list" style="margin:10px 0;"></div>
+    <div class="modal-msg" id="mode-lib-msg" style="font-size:11px;color:var(--green);min-height:14px;"></div>
+    <div class="modal-actions">
+      <button class="modal-btn" id="mode-lib-close">关闭</button>
+      <button class="modal-btn primary" id="mode-lib-save">💾 保存并应用</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- READER (📄 分页阅读器: 一次一屏 · 前一页/下一页)           -->
+<!-- ============================================================ -->
+<div id="reader-overlay" hidden>
+  <div id="reader-box">
+    <div id="reader-head">
+      <button class="r-nav-btn" id="reader-prev-item" title="上一条回答">‹ 上一条</button>
+      <span class="r-title" id="reader-title">📄 分页阅读</span>
+      <button class="r-nav-btn" id="reader-next-item" title="下一条回答">下一条 ›</button>
+      <span class="r-time" id="reader-time"></span>
+      <span class="r-time" style="opacity:.7">魔方: U/U' 翻屏 · D/D' 切条 · R/R' 字号 · F 关 · <b>L'L'L'L' 退出</b></span>
+      <button class="r-nav-btn" id="reader-close" title="关闭 (Esc / 魔方 L'L'L'L')">✕</button>
+    </div>
+    <div id="reader-body"></div>
+    <div id="reader-foot">
+      <button class="r-page-btn" id="reader-prev-page" title="前一页 (←)">◀ 前一页</button>
+      <span id="reader-ind"></span>
+      <button class="r-page-btn" id="reader-next-page" title="下一页 (→)">下一页 ▶</button>
+    </div>
+  </div>
+</div>
+<script src="lib/binder/reader.js?v=gesture-001"></script>
+<script src="lib/binder/gesture-lights.js?v=lights-002"></script>
+<script src="lib/binder/selfheal.js?v=heal-004"></script>
+<script>
+/* 🎯 焦点交还 (仅在嵌入 DSH 侧栏时): 点完魔方/按钮后把焦点还给父窗口的对话框,
+   这样手势触发的快捷键/文本能直接进输入框, 不用先点一下输入框。
+   · 点的是输入框/下拉/可编辑区(含编辑弹窗) → 不交还 (继续编辑)
+   · 只是看魔方、点按钮、拖拽旋转 → 交还
+   父窗口(插件 client.js)收到 gan-cube:release-focus 后把焦点还原到发消息前的输入框。 */
+(function cubeFocusRelay() {
+  if (window.parent === window) return;            // 独立标签页打开: 不处理
+  var EDITABLE = 'input,textarea,select,option,[contenteditable=""],[contenteditable="true"]';
+  function inEditable(el) {
+    for (; el && el !== document; el = el.parentElement) {
+      if (el.matches && el.matches(EDITABLE)) return true;
+    }
+    return false;
+  }
+  function release(ev) {
+    try {
+      if (inEditable(ev.target)) return;                       // 正在编辑
+      var modal = document.querySelector('.modal-overlay.active');
+      if (modal && modal.contains(ev.target)) return;           // 编辑弹窗里
+      setTimeout(function () {
+        if (inEditable(document.activeElement)) return;         // 期间又点了输入框
+        send();
+      }, 90);
+    } catch (e) {}
+  }
+  // 🎯 主动交还 (服务端要打字前会广播 focus-composer → 这里立刻发, 不等 pointerup)
+  function send() {
+    try { window.parent.postMessage({ type: 'gan-cube:release-focus' }, '*'); } catch (e) {}
+  }
+  window.cubeFocusRelay = send;
+  document.addEventListener('pointerup', release, true);        // 鼠标
+  document.addEventListener('touchend', release, true);         // 触摸
+})();
+</script>
+
+</body>
+</html>

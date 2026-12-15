@@ -1,0 +1,1212 @@
+{
+  "name": "GAN Cube Keymapper",
+  "gestures": [
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "U"
+      ],
+      "type": "vocab",
+      "concept": "万物一体",
+      "philosopher": "王阳明",
+      "label": "万物一体"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "U"
+      ],
+      "type": "interact",
+      "word": ". nn.sh",
+      "category": "💬 交互",
+      "label": ". nn.sh"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "U"
+      ],
+      "type": "emacs",
+      "action": "C-c e t",
+      "label": "show-time"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "U"
+      ],
+      "type": "board",
+      "action": "!openurl:https://example.com/",
+      "label": "https://example.com/"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "U'"
+      ],
+      "action": "Super+2",
+      "label": "Super+2"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "U'"
+      ],
+      "type": "vocab",
+      "concept": "仁",
+      "philosopher": "孔子",
+      "label": "仁"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "U'"
+      ],
+      "type": "emacs",
+      "action": "M-x org-capture RET",
+      "label": "M-x org-capture RET"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "U'"
+      ],
+      "type": "board",
+      "action": "睡觉",
+      "label": "睡觉"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U'",
+        "U"
+      ],
+      "action": "Super+3",
+      "label": "Super+3"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U'",
+        "U"
+      ],
+      "type": "emacs",
+      "action": "M-x magit-status RET",
+      "label": "Git 状态"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U'",
+        "U"
+      ],
+      "type": "board",
+      "action": "吃饭",
+      "label": "吃饭"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U'",
+        "U'"
+      ],
+      "type": "emacs",
+      "action": "兴趣",
+      "label": "兴趣"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U",
+        "U"
+      ],
+      "action": "Super+1",
+      "label": "Super+1"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U",
+        "U'"
+      ],
+      "action": "ctrl+alt+n",
+      "label": "ctrl+alt+n"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U",
+        "U'"
+      ],
+      "type": "emacs",
+      "action": "C-c t d",
+      "label": "C-c t d"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U",
+        "U'"
+      ],
+      "type": "board",
+      "action": "Super+2",
+      "label": "Super+2"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U'",
+        "U"
+      ],
+      "action": "Ctrl+9",
+      "label": "Ctrl+9"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U'",
+        "U"
+      ],
+      "type": "emacs",
+      "action": "M-x consult-line RET",
+      "label": "行搜索"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U'",
+        "U"
+      ],
+      "type": "board",
+      "action": "Super+3",
+      "label": "Super+3"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U'",
+        "U'"
+      ],
+      "action": "Ctrl+Alt+F",
+      "label": "选F面"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U'",
+        "U'"
+      ],
+      "type": "emacs",
+      "action": "!emacs-restart",
+      "label": "重启 Emacs"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U'",
+        "U'"
+      ],
+      "type": "board",
+      "action": "Super+4",
+      "label": "Super+4"
+    },
+    {
+      "sequence": [
+        "U'",
+        "U",
+        "U",
+        "U"
+      ],
+      "action": "Return",
+      "label": "回车"
+    },
+    {
+      "sequence": [
+        "U'",
+        "U",
+        "U",
+        "U'"
+      ],
+      "action": "f",
+      "label": "f"
+    },
+    {
+      "sequence": [
+        "U'",
+        "U",
+        "U'",
+        "U"
+      ],
+      "action": "y",
+      "label": "y"
+    },
+    {
+      "sequence": [
+        "U'",
+        "U'",
+        "U",
+        "U"
+      ],
+      "action": "h",
+      "label": "h"
+    },
+    {
+      "sequence": [
+        "U'",
+        "U'",
+        "U",
+        "U'"
+      ],
+      "action": "j",
+      "label": "j"
+    },
+    {
+      "sequence": [
+        "U'",
+        "U'",
+        "U'",
+        "U"
+      ],
+      "action": "k",
+      "label": "k"
+    },
+    {
+      "sequence": [
+        "U'",
+        "U'",
+        "U'",
+        "U'"
+      ],
+      "action": "l",
+      "label": "l"
+    },
+    {
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "D"
+      ],
+      "action": "!emacs-kill",
+      "label": "关闭 Emacs"
+    },
+    {
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "D'"
+      ],
+      "action": "!emacs-split-right",
+      "label": "右分割窗口"
+    },
+    {
+      "sequence": [
+        "D",
+        "D",
+        "D'",
+        "D"
+      ],
+      "action": "!emacs-delete-window",
+      "label": "删除窗口"
+    },
+    {
+      "sequence": [
+        "D",
+        "D",
+        "D'",
+        "D'"
+      ],
+      "action": "!emacs-swiper",
+      "label": "Swiper 搜索"
+    },
+    {
+      "sequence": [
+        "F",
+        "F",
+        "F",
+        "F"
+      ],
+      "action": "!openurl:https://example.com/",
+      "label": "http:www.example.com"
+    },
+    {
+      "sequence": [
+        "F",
+        "F'",
+        "F",
+        "F"
+      ],
+      "action": "=update skill;save to markdown;commit git",
+      "label": "=update skill;save to markdown;commit git"
+    },
+    {
+      "sequence": [
+        "F",
+        "F'",
+        "F",
+        "F'"
+      ],
+      "action": "=claude --dangerously-skip-permissions",
+      "label": "=claude --dangerously-skip-permissions"
+    },
+    {
+      "sequence": [
+        "F",
+        "F'",
+        "F'",
+        "F"
+      ],
+      "action": "= summary debug record and save",
+      "label": "= summary debug record and save"
+    },
+    {
+      "sequence": [
+        "F",
+        "F'",
+        "F'",
+        "F'"
+      ],
+      "action": "=create a loop engineering to achieve",
+      "label": "=create a loop engineering to achieve"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "D",
+        "D"
+      ],
+      "type": "emacs",
+      "action": "M-x restart-emacs RET",
+      "label": "重启 Emacs"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "D",
+        "D"
+      ],
+      "type": "board",
+      "action": "Ctrl+e",
+      "label": "Ctrl+e"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "D",
+        "D'"
+      ],
+      "type": "emacs",
+      "action": "C-c t p",
+      "label": "previous-buffer"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "D",
+        "D'"
+      ],
+      "type": "board",
+      "action": "/am start -n com.android.settings/.Settings",
+      "label": "打开桌面应用3 (设置)"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "D'",
+        "D"
+      ],
+      "type": "emacs",
+      "action": "C-c t n",
+      "label": "next-buffer"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "D'",
+        "D"
+      ],
+      "type": "board",
+      "action": "/am start -n com.amaze.filemanager/.ui.activities.MainActivity",
+      "label": "打开桌面应用4 (文件管理)"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "D'",
+        "D'"
+      ],
+      "type": "emacs",
+      "action": "M-x split-window-right RET",
+      "label": "右分屏"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "D'",
+        "D'"
+      ],
+      "type": "board",
+      "action": "!openurl:https://example.com/",
+      "label": "https://example.com/"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "D"
+      ],
+      "action": "Ctrl+t",
+      "label": "新标签页"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "D"
+      ],
+      "type": "emacs",
+      "action": "M-x dired-jump RET",
+      "label": "目录文件管理"
+    },
+    {
+      "sequence": [
+        "U",
+        "U",
+        "U",
+        "D"
+      ],
+      "type": "board",
+      "action": "/am start -n com.android.launcher3/.uioverrides.QuickstepLauncher",
+      "label": "回到桌面 (launcher)"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "D",
+        "D"
+      ],
+      "action": "Page_Up",
+      "label": "上页 PgUp"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "D",
+        "D"
+      ],
+      "type": "board",
+      "action": "/input tap 960 800",
+      "label": "鼠标左键·底部"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "D",
+        "D'"
+      ],
+      "action": "Page_Down",
+      "label": "下页 PgDn"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "D",
+        "D'"
+      ],
+      "type": "board",
+      "action": "ctrl+alt+n",
+      "label": "ctrl+alt+n"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "D'",
+        "D"
+      ],
+      "type": "board",
+      "action": "/input swipe 960 800 960 300 200",
+      "label": "向上滑动 (列表)"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "D'",
+        "D'"
+      ],
+      "type": "board",
+      "action": "/input swipe 960 300 960 800 200",
+      "label": "向下滑动 (列表)"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U",
+        "D"
+      ],
+      "type": "vocab",
+      "concept": "语音输入测试。",
+      "philosopher": "🎤 录入",
+      "label": "语音输入测试。"
+    },
+    {
+      "sequence": [
+        "U",
+        "U'",
+        "U",
+        "D"
+      ],
+      "type": "board",
+      "action": "/input keyevent 23",
+      "label": "模拟选中/点击 (DPAD中键)"
+    },
+    {
+      "sequence": [
+        "U",
+        "D",
+        "U",
+        "U"
+      ],
+      "action": "Ctrl+Alt+G",
+      "label": "Ctrl+Alt+G"
+    },
+    {
+      "sequence": [
+        "U",
+        "D",
+        "U'",
+        "U'"
+      ],
+      "action": "!gridRepeat",
+      "label": "重复上次点击"
+    },
+    {
+      "sequence": [
+        "U",
+        "D",
+        "D",
+        "D"
+      ],
+      "action": "!repeatLast",
+      "label": "重复上次命令"
+    },
+    {
+      "sequence": [
+        "U",
+        "D",
+        "U",
+        "D"
+      ],
+      "action": "Ctrl+alt+z",
+      "label": "Ctrl+alt+z"
+    },
+    {
+      "sequence": [
+        "U",
+        "D'",
+        "U",
+        "U"
+      ],
+      "action": "Ctrl+Tab",
+      "label": "切换标签"
+    },
+    {
+      "sequence": [
+        "U",
+        "D'",
+        "U",
+        "U'"
+      ],
+      "action": "Ctrl+Shift+Tab",
+      "label": "反向切换标签"
+    },
+    {
+      "sequence": [
+        "U",
+        "D'",
+        "U'",
+        "U"
+      ],
+      "action": "Ctrl+w",
+      "label": "关闭标签"
+    },
+    {
+      "sequence": [
+        "U",
+        "D'",
+        "D",
+        "D"
+      ],
+      "action": "!openurl:https://example.com/",
+      "label": "https://example.com/"
+    },
+    {
+      "sequence": [
+        "U",
+        "D'",
+        "D",
+        "D'"
+      ],
+      "action": "!openurl:https://example.com/",
+      "label": "https://example.com/"
+    },
+    {
+      "sequence": [
+        "U'",
+        "U'",
+        "D",
+        "D'"
+      ],
+      "action": "Up",
+      "label": "↑ 上"
+    },
+    {
+      "sequence": [
+        "U'",
+        "U'",
+        "D'",
+        "D"
+      ],
+      "action": "Down",
+      "label": "↓ 下"
+    },
+    {
+      "sequence": [
+        "U'",
+        "U'",
+        "U",
+        "D"
+      ],
+      "action": "!",
+      "label": "!"
+    },
+    {
+      "sequence": [
+        "U'",
+        "D",
+        "U",
+        "U"
+      ],
+      "action": "1",
+      "label": "1"
+    },
+    {
+      "sequence": [
+        "U'",
+        "D",
+        "U",
+        "U'"
+      ],
+      "action": "2",
+      "label": "2"
+    },
+    {
+      "sequence": [
+        "U'",
+        "D",
+        "U'",
+        "U"
+      ],
+      "action": "3",
+      "label": "3"
+    },
+    {
+      "sequence": [
+        "U'",
+        "D",
+        "U'",
+        "U'"
+      ],
+      "action": "4",
+      "label": "4"
+    },
+    {
+      "sequence": [
+        "U'",
+        "D",
+        "D",
+        "D"
+      ],
+      "action": "5",
+      "label": "5"
+    },
+    {
+      "sequence": [
+        "U'",
+        "D",
+        "D",
+        "D'"
+      ],
+      "action": "6",
+      "label": "6"
+    },
+    {
+      "sequence": [
+        "U'",
+        "D",
+        "D'",
+        "D"
+      ],
+      "action": "7",
+      "label": "7"
+    },
+    {
+      "sequence": [
+        "U'",
+        "D",
+        "D'",
+        "D'"
+      ],
+      "action": "8",
+      "label": "8"
+    },
+    {
+      "sequence": [
+        "U'",
+        "D",
+        "U",
+        "D"
+      ],
+      "action": "9",
+      "label": "9"
+    },
+    {
+      "sequence": [
+        "U'",
+        "D'",
+        "U",
+        "U"
+      ],
+      "action": "0",
+      "label": "0"
+    },
+    {
+      "sequence": [
+        "D",
+        "U",
+        "U",
+        "U"
+      ],
+      "action": "Ctrl+v",
+      "label": "粘贴"
+    },
+    {
+      "sequence": [
+        "D",
+        "U",
+        "U'",
+        "U"
+      ],
+      "action": "Ctrl+Alt+U",
+      "label": "选U面"
+    },
+    {
+      "sequence": [
+        "D",
+        "U",
+        "U'",
+        "U'"
+      ],
+      "action": "=git push",
+      "label": "git push"
+    },
+    {
+      "sequence": [
+        "D",
+        "D",
+        "U",
+        "U"
+      ],
+      "action": "!chord:Ctrl+a,Ctrl+k",
+      "label": "!chord:Ctrl+a,Ctrl+k"
+    },
+    {
+      "sequence": [
+        "D",
+        "D",
+        "U",
+        "U'"
+      ],
+      "action": "!emacs-prev-buffer",
+      "label": "上一个缓冲区"
+    },
+    {
+      "sequence": [
+        "D",
+        "D",
+        "U'",
+        "U"
+      ],
+      "action": "!emacs-next-buffer",
+      "label": "下一个缓冲区"
+    },
+    {
+      "sequence": [
+        "D",
+        "D",
+        "U'",
+        "U'"
+      ],
+      "action": "!emacs-restart",
+      "label": "重启 Emacs"
+    },
+    {
+      "sequence": [
+        "D",
+        "D",
+        "U",
+        "D"
+      ],
+      "action": "!chord:Ctrl+x,r,l",
+      "label": "!chord:Ctrl+x,r,l"
+    },
+    {
+      "sequence": [
+        "D",
+        "D'",
+        "U",
+        "U"
+      ],
+      "action": "!chord:3,j",
+      "label": "!chord:3,j"
+    },
+    {
+      "sequence": [
+        "D",
+        "D'",
+        "U",
+        "U'"
+      ],
+      "action": "!chord:alt+x,agent-shell-new-shell,Return",
+      "label": "!chord:alt+x,agent-shell-new-shell,Return"
+    },
+    {
+      "sequence": [
+        "D",
+        "D'",
+        "U'",
+        "U"
+      ],
+      "action": "Ctrl+z",
+      "label": "切换输入法"
+    },
+    {
+      "sequence": [
+        "D",
+        "D'",
+        "U'",
+        "U'"
+      ],
+      "action": "ctrl+space",
+      "label": "ctrl+space"
+    },
+    {
+      "sequence": [
+        "F",
+        "F'",
+        "B",
+        "B"
+      ],
+      "action": "= must test 10 times in real env",
+      "label": "= must test 10 times in real env"
+    },
+    {
+      "sequence": [
+        "F",
+        "F'",
+        "B",
+        "B'"
+      ],
+      "action": "= continue",
+      "label": "= continue"
+    },
+    {
+      "sequence": [
+        "F",
+        "F'",
+        "B'",
+        "B"
+      ],
+      "action": "=commit git;update skill;save to markdown;commit git;git status;git log",
+      "label": "=commit git;update skill;save to markdown;commit git;git status;git log"
+    },
+    {
+      "sequence": [
+        "F",
+        "F'",
+        "B'",
+        "B'"
+      ],
+      "action": "= always not to work",
+      "label": "= always not to work"
+    },
+    {
+      "sequence": [
+        "F",
+        "F'",
+        "F",
+        "B"
+      ],
+      "action": "=look debug record;",
+      "label": "=look debug record;"
+    },
+    {
+      "sequence": [
+        "B",
+        "F",
+        "F",
+        "F"
+      ],
+      "action": "=commit git",
+      "label": "=commit git"
+    },
+    {
+      "sequence": [
+        "B",
+        "F",
+        "F",
+        "F'"
+      ],
+      "action": "=update skill",
+      "label": "=update skill"
+    },
+    {
+      "sequence": [
+        "B",
+        "F",
+        "F'",
+        "F"
+      ],
+      "action": "=save to markdown",
+      "label": "=save to markdown"
+    },
+    {
+      "sequence": [
+        "B",
+        "F",
+        "F'",
+        "F'"
+      ],
+      "action": "=commit git",
+      "label": "=commit git"
+    },
+    {
+      "sequence": [
+        "B",
+        "F",
+        "B",
+        "B"
+      ],
+      "action": "=git status",
+      "label": "git status"
+    },
+    {
+      "sequence": [
+        "B",
+        "F",
+        "B",
+        "B'"
+      ],
+      "action": "=git log --oneline",
+      "label": "git log"
+    },
+    {
+      "sequence": [
+        "R",
+        "R'",
+        "U'",
+        "U"
+      ],
+      "action": "!toggleBindMode",
+      "label": "绑定模式"
+    },
+    {
+      "sequence": [
+        "R",
+        "R'",
+        "D",
+        "D"
+      ],
+      "action": "!vocabSwap",
+      "label": "交换概念"
+    },
+    {
+      "sequence": [
+        "R",
+        "R'",
+        "D",
+        "D'"
+      ],
+      "action": "!toggleBlindMode",
+      "label": "盲人模式"
+    },
+    {
+      "sequence": [
+        "R",
+        "R'",
+        "D'",
+        "D'"
+      ],
+      "action": "!saveConfig",
+      "label": "保存配置"
+    },
+    {
+      "sequence": [
+        "R'",
+        "R",
+        "U",
+        "U'"
+      ],
+      "action": "!readPage",
+      "label": "朗读页面"
+    },
+    {
+      "sequence": [
+        "R'",
+        "R",
+        "U'",
+        "U"
+      ],
+      "action": "!orchestrate",
+      "label": "编排输出"
+    },
+    {
+      "sequence": [
+        "R'",
+        "R",
+        "U'",
+        "U'"
+      ],
+      "action": "!vocabSwapMode",
+      "label": "交换模式"
+    },
+    {
+      "sequence": [
+        "R'",
+        "R",
+        "D",
+        "D"
+      ],
+      "action": "!toggle-3d",
+      "label": "3D全屏"
+    }
+  ],
+  "dimensions": {
+    "U": {
+      "row": 1,
+      "col": 1,
+      "slots": {}
+    },
+    "D": {
+      "row": 1,
+      "col": 1,
+      "slots": {}
+    },
+    "F": {
+      "row": 1,
+      "col": 1,
+      "slots": {}
+    },
+    "B": {
+      "row": 1,
+      "col": 1,
+      "slots": {}
+    },
+    "R": {
+      "row": 1,
+      "col": 1,
+      "slots": {}
+    },
+    "L": {
+      "row": 1,
+      "col": 1,
+      "slots": {}
+    }
+  },
+  "customCategories": [],
+  "customPhilosophers": [],
+  "customEmacsCategories": [],
+  "defaultMac": "",
+  "modes": {
+    "action": true,
+    "vocab": false,
+    "interact": false,
+    "emacs": true,
+    "board": false
+  },
+  "mac": "",
+  "winModeAutoStart": false,
+  "navStreamMode": true,
+  "navPartialMs": 550,
+  "agentPackage": {
+    "endpoint": "http://127.0.0.1:3080/",
+    "mode": "dsh",
+    "session": "",
+    "reuse": true,
+    "timeoutMs": 180000,
+    "saveLocal": true,
+    "maxDepth": 12,
+    "prompt": "这是我在 3D 魔方键盘中选中的方块及其全部子体（信息包），请把它当作任务清单：按每块的「内容(标签)」和「动作(action=)」自顶向下逐块理解并【执行】。动作约定：纯文本=作为指令执行/输入；/api/...=本机接口(前缀 http://localhost:8765)；!名称=Shell 脚本；#sound:xx=播放音效；#image:xx=展示图片；#goto:路径=魔方内跳转。缩进表示子体（子任务）。全部执行完后，逐块简短汇报结果。",
+    "maxBlocks": 2000,
+    "includeJson": false,
+    "jumpOnSend": true
+  },
+  "dshWebUrl": "http://127.0.0.1:3080/",
+  "piAgent": {
+    "session": "cube-keyboard",
+    "output": "L2",
+    "timeoutMs": 300000
+  },
+  "emacsEnabled": true,
+  "xlsxDir": "xlsx",
+  "gestureTimeoutMs": 800,
+  "navResetMs": 0,
+  "deviceModels": {}
+}

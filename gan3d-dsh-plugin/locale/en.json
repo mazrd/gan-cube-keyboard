@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GAN cube keyboard",
+    "description": "Shows the GAN cube keyboard control page in the right Sidebar and starts its local server automatically. Currently supports GAN12 UI only; requires the gan3d project installed locally and cubeDir configured.",
+    "detail": "docs/DETAIL.md"
+  }
+}
