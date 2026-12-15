@@ -5481,6 +5481,7 @@ const server = http.createServer((req, res) => {
                 const out = importIntoActiveSlot({ file: data.file || data.id || null, tree: data.tree || null });
                 out.slots = listBufferSlots();
                 out.files = listTreeBuffers();
+                try { broadcast({ type: 'cube-tree-refresh' }); } catch (e3) {}   // 让已打开的页面立即重拉树/重绘
                 res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
                 res.end(JSON.stringify(out));
             } catch (e) {
@@ -5544,6 +5545,7 @@ const server = http.createServer((req, res) => {
                 try { _slotNo = treeSwaps.length ? ensureBufferSlot(__newTreeFile || CUBE_TREE_PATH) : 1; } catch (e) {}
                 res.end(JSON.stringify({ ok: true, target: target, slot: _slotNo, slots: listBufferSlots(), blocks: countTreeBlocks(cubeNavigator.serialize()), nav: nav }));
                 broadcast({ type: 'nav', ev: 'tree-import', tree: cubeNavigator.serialize(), nav: nav, file: target });
+                broadcast({ type: 'cube-tree-refresh' });
                 console.log('[BUFFER] 📥 已导入到 ' + target + ' (' + countTreeBlocks(cubeNavigator.serialize()) + ' 块)');
             } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
