@@ -262,6 +262,89 @@ window.__ModuleLoader__.load({
           };
         }, 'gan-cube: focus relay');
 
+        // ③b 会话循环切换: 魔方服务 /api/dsh/cycle → WS 广播 {type:'dsh-cycle',dir} → 这里调 DSH 的
+        //     uiWorkspace.openSession(sessionId)。"最近会话" = /api/dsh/sessions 按 mtime 降序, 首尾循环。
+        ctx.effect(() => {
+          let closing = false;
+          let socket = null;
+          let retryTimer = 0;
+
+          const readCurrent = () => {
+            try {
+              const raw = window.localStorage.getItem('dsh.sessions.current');
+              if (!raw) return '';
+              const v = JSON.parse(raw);
+              const sid = (v && (v.sessionId
+                || (v.value && v.value.sessionId)
+                || (v.current && v.current.sessionId))) || '';
+              return (typeof sid === 'string' && /^session-/.test(sid)) ? sid : '';
+            } catch (e) { return ''; }
+          };
+
+          const cycle = (dir) => {
+            fetch(BASE + '/api/dsh/sessions', { cache: 'no-store' })
+              .then((r) => r.json())
+              .then((data) => {
+                const all = [];
+                for (const f of (data && data.folders) || []) {
+                  for (const s of (f && f.sessions) || []) all.push(s);
+                }
+                all.sort((a, b) => (b.created || 0) - (a.created || 0));
+                if (!all.length) return;
+                // 只在"最近 20 个会话"里循环 (按最近活动 mtime 降序), 免得要转 160 次才绕回来
+                const MAX_RECENT = 20;
+                const recent = all.slice(0, MAX_RECENT);
+                const cur = readCurrent();
+                let idx = -1;
+                for (let i = 0; i < recent.length; i++) { if (recent[i].id === cur) { idx = i; break; } }
+                const step = dir === 'prev' ? -1 : 1;
+                const target = idx < 0
+                  ? (dir === 'prev' ? recent[recent.length - 1] : recent[0])
+                  : recent[(idx + step + recent.length) % recent.length];
+                if (!target || target.id === cur) return;
+                let uw = null;
+                try {
+                  uw = (typeof ctx.get === 'function') ? ctx.get('uiWorkspace') : ctx.uiWorkspace;
+                  if (!uw) uw = ctx.uiWorkspace;
+                } catch (e) { uw = null; }
+                if (uw && typeof uw.openSession === 'function') {
+                  uw.openSession(target.id);
+                } else {
+                  // 兜底: 与 dsh 网页 open 操作同法 (写当前会话 + 重载)
+                  try {
+                    window.localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: target.id }));
+                    window.location.reload();
+                  } catch (e) {}
+                }
+              })
+              .catch(() => {});
+          };
+
+          const connect = () => {
+            if (closing) return;
+            try {
+              socket = new WebSocket('ws://127.0.0.1:8765/ws');
+            } catch (e) {
+              retryTimer = setTimeout(connect, 5000);
+              return;
+            }
+            socket.onmessage = (ev) => {
+              try {
+                const m = JSON.parse(ev.data);
+                if (m && m.type === 'dsh-cycle') cycle(m.dir === 'prev' ? 'prev' : 'next');
+              } catch (e) {}
+            };
+            socket.onclose = () => { if (!closing) retryTimer = setTimeout(connect, 5000); };
+            socket.onerror = () => { try { socket.close(); } catch (e) {} };
+          };
+          connect();
+          return () => {
+            closing = true;
+            try { clearTimeout(retryTimer); } catch (e) {}
+            try { socket && socket.close(); } catch (e) {}
+          };
+        }, 'gan-cube: session cycle');
+
         // ④ 自动打开: 多次重试 (会话挂载时序不定; 无会话时 openTab 抛错被吞)
         const delays = [1200, 5000, 15000, 40000];
         const timers = delays.map(d => setTimeout(() => {

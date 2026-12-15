@@ -7573,6 +7573,18 @@ const server = http.createServer((req, res) => {
         return;
     }
 
+    // 🔁 DSH 会话循环切换 (上一个 / 下一个): 广播给 DSH 客户端插件, 由它调 uiWorkspace.openSession()
+    //    GET /api/dsh/cycle?dir=prev|next
+    if (req.method === 'GET' && req.url && req.url.indexOf('/api/dsh/cycle') === 0) {
+        let dir = 'next';
+        try { dir = (new URL(req.url, 'http://x').searchParams.get('dir') === 'prev') ? 'prev' : 'next'; } catch (e) {}
+        broadcast({ type: 'dsh-cycle', dir: dir });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ ok: true, dir: dir, answer: dir === 'prev' ? '⬆ 上一个会话' : '⬇ 下一个会话' }));
+        console.log('[DSH-CYCLE] ' + dir + ' → 已广播 (由 DSH 插件客户端切换会话)');
+        return;
+    }
+
     // 在 cube 树里按 action 前缀找挂载块
     function findMountSlot(actionExact) {
         let hit = null;
