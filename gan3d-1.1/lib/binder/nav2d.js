@@ -427,6 +427,32 @@
     if (msg) msg.innerHTML = '⚠ 该块还没有下一级 → 点下方 <b style="color:#7ff0b5">📂 新建下一级</b> 创建子体';
   }
 
+  // ================================================================
+  // ▶ 执行选中方块 (同手势 RR'+1): 有 action 就执行, 两态块优先 action, 纯子体则下钻
+  //    底栏「▶ 执行」按钮 / 测试用 (以前只能转魔方 RR'+1, 网页上点不到)
+  // ================================================================
+  function executeSelected() {
+    if (!cubeTree) { showNavToast('⚠ 树未加载, 稍后再试'); return; }
+    const sel = selRef();
+    if (!sel) { showNavToast('⚠ 请先选一个块 (转魔方或点格子)'); return; }
+    fetch('/nav-enter', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ face: sel.face, block: sel.block })
+    }).then(r => r.json()).then(function (d) {
+      if (d && d.nav && window.__nav2dOnNavSet) window.__nav2dOnNavSet(d.nav);   // adoptNav: 同步 path + crumb
+      if (!d || d.error) { showNavToast('⚠ 执行失败: ' + ((d && d.error) || '未知错误')); render(); return; }
+      if (d.event === 'execute') {
+        // 执行成功不弹绿色 toast (与手势一致): 效果已可见
+        void 0;
+      } else if (d.event === 'descend') {
+        fetchTree(function () { render(); });   // 下钻后拉最新树
+      } else if (d.event === 'empty') {
+        showNavToast('⚠ 该块为空 / 无动作');
+      }
+      render();
+    }).catch(function () { showNavToast('⚠ 执行请求失败'); });
+  }
+
   // 📝 页面内输入提示 (不用浏览器原生 prompt(): 侧栏 iframe 里会被拦 → 静默返回 null →
   //    点了"新建下一级"什么都没发生)。openInputModal 只在按"确定"时回调 onOk, 取消不调用。
   function navPrompt(title, label, defVal, onOk) {
@@ -906,6 +932,11 @@
       b.dataset.navBound = '1';
       b.addEventListener('click', function (e) { e.preventDefault(); editSelected(); });
     });
+    navBtns('exec').forEach(function (b) {
+      if (b.dataset.navBound) return;
+      b.dataset.navBound = '1';
+      b.addEventListener('click', function (e) { e.preventDefault(); executeSelected(); });
+    });
     const hc = $('help-close'); if (hc) hc.addEventListener('click', closeHelp);
     const bs = $('be-save');   if (bs) bs.addEventListener('click', saveBlockEditor);
     const bn = $('be-newsub');  if (bn) bn.addEventListener('click', newSubFromEditor);
@@ -1221,6 +1252,7 @@
   window.nav2dDrill = drill;
   window.nav2dBack = back;
   window.nav2dDown = descendSelected;              // ⬇ 下一级
+  window.nav2dExec = executeSelected;              // ▶ 执行当前选中方块 (同 RR'+1)
   window.nav2dEdit = editSelected;                // ✏️ 编辑当前方块
   window.nav2dEditBlock = openBlockEditor;        // 指定块编辑 (face, block)
   window.__nav2dOnNavSet = function (nav) { adoptNav(nav); };
