@@ -10,40 +10,116 @@
  *       方块 action = /api/dsh/switch?id=session-xxx (由 DSH 插件客户端调 uiWorkspace.openSession)
  *   分组: 按会话所在工作目录名 (解码 ~XXXX) 合并; 只有 1 个会话的目录合并进「📦 单会话」
  *   顺序: 组按最近活动时间降序; 组内按会话时间降序
+ *   标题: 会话标题事件 → 首条用户消息 → 日期兜底 (不再是"会话 + 数字")
+ *
+ * 会话文件的 zstd 是多帧串联 (每帧一次追加), 用 Node 自带 zlib.zstdDecompressSync 逐帧解。
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const zlib = require('zlib');
 
 const OUT = path.join(__dirname, '..', 'exports', 'dsh-sessions.json');
 const BASE = process.env.GAN3D_BASE || 'http://127.0.0.1:8765';
 const FACES = ['U', 'D', 'F', 'B', 'R', 'L'];
+const SESS_ROOT = path.join(os.homedir(), '.dsh', 'sessions');
+const MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
+const GENERIC_TITLE_RE = /^会话\s+\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}$/;
 
 function decodeName(s) {
   return String(s || '').replace(/~[0-9a-fA-F]{4}/g, m => String.fromCharCode(parseInt(m.slice(1), 16)));
 }
 
-/** 取全部会话 (扁平) */
+function findZstd(dir) {
+  try {
+    const list = fs.readdirSync(dir);
+    for (const f of list) if (/^session(\.v\d+)?\.jsonl\.zstd$/i.test(f)) return path.join(dir, f);
+    for (const f of list) if (/\.jsonl\.zstd$/i.test(f)) return path.join(dir, f);
+  } catch (e) {}
+  return null;
+}
+
+/** 从会话 zstd 文件前 1MB 取 title 事件 + 首条用户消息 (逐帧解压) */
+function readSessionMeta(dir) {
+  const f = findZstd(dir);
+  if (!f) return { title: '', user: '' };
+  let buf;
+  try {
+    const n = Math.min(fs.statSync(f).size, 1024 * 1024);
+    const fd = fs.openSync(f, 'r');
+    buf = Buffer.alloc(n);
+    try { fs.readSync(fd, buf, 0, n, 0); } finally { fs.closeSync(fd); }
+  } catch (e) { return { title: '', user: '' }; }
+  let title = '', user = '', pos = 0, frames = 0;
+  while (frames < 500) {
+    const i = buf.indexOf(MAGIC, pos);
+    if (i < 0) break;
+    pos = i + 4;
+    let out;
+    try { out = zlib.zstdDecompressSync(buf.slice(i)); } catch (e) { continue; }
+    frames++;
+    const lines = out.toString('utf8').split('\n');
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let o;
+      try { o = JSON.parse(line); } catch (e) { continue; }
+      if (o.type === 'session/title' && o.data && o.data.title) title = String(o.data.title);
+      if (!user && o.type === 'user/message') {
+        const parts = (o.data && o.data.content) || [];
+        for (const c of parts) {
+          if (!c) continue;
+          const t = typeof c === 'string' ? c : c.text;
+          if (!t) continue;
+          if (typeof c === 'object' && (c.type === 'tool_result' || c.type === 'image')) continue;
+          user = String(t).replace(/\s+/g, ' ').trim();
+          if (user) break;
+        }
+      }
+    }
+    if (title && user) break;
+  }
+  return { title, user };
+}
+
+function labelOf(s, meta) {
+  let t = (meta && meta.title) || '';
+  if (!t && s.title && !GENERIC_TITLE_RE.test(String(s.title))) t = String(s.title);
+  if (!t && meta && meta.user) t = meta.user.slice(0, 24);
+  if (!t) {
+    const d = new Date(s.created || Date.now());
+    const p2 = x => String(x).padStart(2, '0');
+    t = '空会话 ' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  return t.replace(/\s+/g, ' ').trim();
+}
+
+/** 取全部会话 (扁平): {id,title,created,folder} + 计算 label */
 async function fetchSessions() {
   if (process.argv.includes('--offline')) return scanOffline();
   const r = await fetch(BASE + '/api/dsh/sessions');
   const data = await r.json();
   const out = [];
   for (const f of data.folders || []) {
-    for (const s of f.sessions || []) out.push({ id: s.id, title: s.title || '', created: s.created || 0, folder: decodeName(f.name) });
+    for (const s of f.sessions || []) {
+      const dir = path.join(SESS_ROOT, f.key || '', s.id);
+      const meta = readSessionMeta(dir);
+      out.push({
+        id: s.id, title: s.title || '', created: s.created || 0,
+        folder: decodeName(f.name), label: labelOf(s, meta),
+      });
+    }
   }
   return out;
 }
 
-/** 离线: 扫 ~/.dsh/sessions/<folder>/session-<id>/session.jsonl.zstd 的 mtime */
+/** 离线: 扫 ~/.dsh/sessions/<folder>/session-<id> */
 function scanOffline() {
-  const root = path.join(os.homedir(), '.dsh', 'sessions');
   const out = [];
   let entries = [];
-  try { entries = fs.readdirSync(root); } catch (e) { return out; }
+  try { entries = fs.readdirSync(SESS_ROOT); } catch (e) { return out; }
   for (const d of entries) {
-    const fp = path.join(root, d);
+    const fp = path.join(SESS_ROOT, d);
     let st; try { st = fs.statSync(fp); } catch (e) { continue; }
     if (!st.isDirectory()) continue;
     const decoded = decodeName(d.replace(/^-+/, '').replace(/-+$/, '').split('-').pop());
@@ -52,7 +128,9 @@ function scanOffline() {
     for (const sd of sds) {
       if (!sd.startsWith('session-')) continue;
       let smt; try { smt = fs.statSync(path.join(fp, sd)); } catch (e) { continue; }
-      out.push({ id: sd, title: '', created: smt.mtimeMs, folder: decoded });
+      const meta = readSessionMeta(path.join(fp, sd));
+      const s = { id: sd, title: '', created: smt.mtimeMs };
+      out.push(Object.assign({ folder: decoded, label: labelOf(s, meta) }, s));
     }
   }
   return out;
@@ -60,7 +138,7 @@ function scanOffline() {
 
 /** 把方块依次放进 faces (每面 9 格, 最多 54 个) */
 function placeBlocks(faces, blocks) {
-  let fi = 0, idx = 0;
+  let fi = 0;
   for (const b of blocks) {
     while (fi < FACES.length && faces[FACES[fi]].length >= 9) fi++;
     if (fi >= FACES.length) break;      // 超过 54 个: 丢弃 (调用方保证不超)
@@ -68,7 +146,6 @@ function placeBlocks(faces, blocks) {
   }
 }
 function emptyFaces() { return { U: [], D: [], F: [], B: [], R: [], L: [] }; }
-function mkSub() { return { meta: null, faces: emptyFaces() }; }
 
 (async () => {
   const sessions = await fetchSessions();
@@ -91,17 +168,15 @@ function mkSub() { return { meta: null, faces: emptyFaces() }; }
     .flatMap(g => g.sessions)
     .sort((a, b) => (b.created || 0) - (a.created || 0));
 
-  // 根方块: 先放多会话分组, 最后放「单会话」组 (合并所有单会话目录)
   const rootFaces = emptyFaces();
   const rootBlocks = [];
 
   const mkSessionBlock = (s) => ({
     type: 'action',
-    label: s.title || ('会话 ' + String(s.id).slice(8, 16)),
+    label: s.label || s.title || ('会话 ' + String(s.id).slice(8, 16)),
     action: '/api/dsh/switch?id=' + s.id,
   });
 
-  // 最近的放最前? 保留组序; 组内会话降序
   for (const g of multi) {
     const faces = emptyFaces();
     placeBlocks(faces, g.sessions.map(mkSessionBlock));
@@ -121,7 +196,6 @@ function mkSub() { return { meta: null, faces: emptyFaces() }; }
     });
   }
 
-  // 根层最多 54: 超出部分合并成「📦 其他」? 这里直接截断并告警 (正常情况下 28 个 < 54)
   if (rootBlocks.length > 54) {
     console.warn('[WARN] 根分组 ' + rootBlocks.length + ' > 54, 只保留前 54 个组');
   }
@@ -137,6 +211,6 @@ function mkSub() { return { meta: null, faces: emptyFaces() }; }
   console.log('生成 ' + OUT);
   console.log('  会话 ' + sessions.length + ' 个; 分组 ' + (multi.length + (singles.length ? 1 : 0)) + ' 个 (多会话 ' + multi.length + ' + 单会话合并 1)');
   console.log('  根层方块数 ' + rootBlocks.length + ' / 54');
-  console.log('  多会话分组: ' + multi.slice(0, 6).map(g => g.name + '(' + g.sessions.length + ')').join(', ') + ' …');
-  console.log('  单会话合并 ' + singles.length + ' 个');
+  const some = sessions.slice(0, 6).map(s => s.label);
+  console.log('  示例标题: ' + some.join(' | '));
 })();

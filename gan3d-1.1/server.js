@@ -5688,14 +5688,56 @@ const server = http.createServer((req, res) => {
             return m ? m[1] : '';
         } catch (e) { return ''; }
     }
+    // DSH 会话文件: 文件名随版本变化 (session.v4.jsonl.zstd / session.jsonl.zstd …)
+    function dshFindSessionZstd(dir) {
+        try {
+            const fs2 = fs.readdirSync(dir);
+            for (const f of fs2) if (/^session(\.v\d+)?\.jsonl\.zstd$/i.test(f)) return path.join(dir, f);
+            for (const f of fs2) if (/\.jsonl\.zstd$/i.test(f)) return path.join(dir, f);
+        } catch (e) {}
+        return null;
+    }
+    // 读 zstd 会话文件: 文件是多帧 zstd 串联 (每次追加一帧)。Node 自带 zlib.zstdDecompressSync (Node>=23.8)
+    // 时逐帧解压; 没有就退回 zstd 命令。返回 utf8 字符串 (最多 maxBytes)。
+    function dshZstdRead(file, maxBytes) {
+        const zlib = require('zlib');
+        maxBytes = maxBytes || (8 * 1024 * 1024);
+        if (typeof zlib.zstdDecompressSync === 'function') {
+            try {
+                const sz = fs.statSync(file).size;
+                const n = Math.min(sz, maxBytes);
+                const fd = fs.openSync(file, 'r');
+                const buf = Buffer.alloc(n);
+                try { fs.readSync(fd, buf, 0, n, 0); } finally { fs.closeSync(fd); }
+                const MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
+                const out = [];
+                let pos = 0, total = 0, frames = 0;
+                while (pos < n && total < maxBytes && frames < 2000) {
+                    const i = buf.indexOf(MAGIC, pos);
+                    if (i < 0) break;
+                    pos = i + 4;
+                    try {
+                        const b = zlib.zstdDecompressSync(buf.slice(i, n));
+                        out.push(b); total += b.length; frames++;
+                    } catch (e) {}
+                }
+                if (out.length) {
+                    let s = Buffer.concat(out).toString('utf8');
+                    if (s.length > maxBytes) s = s.slice(0, maxBytes);
+                    return s;
+                }
+            } catch (e) {}
+        }
+        return require('child_process').execSync(
+            'zstd -dc ' + JSON.stringify(file) + ' 2>/dev/null | head -c ' + maxBytes,
+            { timeout: 20000, maxBuffer: Math.min(maxBytes * 2, 128 * 1024 * 1024) }).toString('utf8');
+    }
     function dshSessionMeta(zstdFile, mtimeMs) {
         const ck = zstdFile + '@' + Math.floor(mtimeMs / 60000);
         if (_dshCache.has(ck)) return _dshCache.get(ck);
         let title = '', cwd = '';
         try {
-            const out = require('child_process').execSync(
-                'zstd -dc ' + JSON.stringify(zstdFile) + ' 2>/dev/null | head -c 300000',
-                { timeout: 5000, maxBuffer: 4 * 1024 * 1024 }).toString('utf8');
+            const out = dshZstdRead(zstdFile, 1024 * 1024);   // 前 1MB 足够拿 title / cwd / 首条消息
             const lines = out.split('\n');
             for (const line of lines) {
                 if (line.indexOf('"cwd"') >= 0 && !cwd) {
@@ -6188,8 +6230,8 @@ const server = http.createServer((req, res) => {
                 if (!sd.startsWith('session-')) continue;
                 const sp = path.join(fp, sd);
                 let smt; try { smt = fs.statSync(sp); } catch (e) { continue; }
-                const zf = path.join(sp, 'session.jsonl.zstd');
-                const meta = fs.existsSync(zf) ? dshSessionMeta(zf, smt.mtimeMs) : { title: '', cwd: '' };
+                const zf = dshFindSessionZstd(sp);
+                const meta = zf ? dshSessionMeta(zf, smt.mtimeMs) : { title: '', cwd: '' };
                 let title = meta.title;
                 if (!title) title = '会话 ' + new Date(smt.mtimeMs).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
                 sessions.push({ id: sd, title, created: smt.mtimeMs, cwd: meta.cwd, api: '/api/dsh/s/' + sd });
@@ -7069,16 +7111,14 @@ const server = http.createServer((req, res) => {
         let zf = null;
         try {
             for (const d of fs.readdirSync(sdir)) {
-                const p = path.join(sdir, d, sid, 'session.jsonl.zstd');
-                if (fs.existsSync(p)) { zf = p; break; }
+                const p = dshFindSessionZstd(path.join(sdir, d, sid));
+                if (p) { zf = p; break; }
             }
         } catch (e) {}
         if (!zf) return null;
         let msgs = [];
         try {
-            const out = require('child_process').execSync(
-                'zstd -dc ' + JSON.stringify(zf) + ' 2>/dev/null',
-                { timeout: 20000, maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
+            const out = dshZstdRead(zf, 64 * 1024 * 1024);
             for (const line of out.split('\n')) {
                 try {
                     const o = JSON.parse(line);
