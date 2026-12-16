@@ -145,7 +145,7 @@ os [folder] 子体x1  ← 当前块
 dsh 会话下的命令方块（📦 信息包 / 打开 / 问答 / 摘要 / 导出）**不再内嵌会话 ID**：
 
 ```
-旧: /api/dsh/s/session-<id>…/summary   ← ID 写死, 换会话就失效
+旧: /api/dsh/s/session-<id>/summary   ← ID 写死, 换会话就失效
 新: /api/dsh/here/summary                    ← 执行时回溯「当前所在会话」
 ```
 
