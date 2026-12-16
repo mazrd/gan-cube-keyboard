@@ -1,0 +1,79 @@
+{
+  "file": "exports/dsh-info.json",
+  "tree": {
+    "meta": {
+      "label": "ℹ️ 常用信息",
+      "kind": "root"
+    },
+    "faces": {
+      "U": [
+        {
+          "type": "action",
+          "label": "🕐 当前时间",
+          "action": "/api/info/time"
+        },
+        {
+          "type": "action",
+          "label": "📅 今天日期",
+          "action": "/api/info/date"
+        },
+        {
+          "type": "action",
+          "label": "💬 当前会话",
+          "action": "/api/info/session"
+        },
+        {
+          "type": "action",
+          "label": "📊 会话统计",
+          "action": "/api/info/sessions"
+        },
+        {
+          "type": "action",
+          "label": "📝 最近会话",
+          "action": "/api/info/recent"
+        },
+        {
+          "type": "action",
+          "label": "📍 当前位置",
+          "action": "/api/info/here"
+        },
+        {
+          "type": "action",
+          "label": "🗂 当前缓冲区",
+          "action": "/api/info/buffer"
+        },
+        {
+          "type": "action",
+          "label": "🧊 魔方状态",
+          "action": "/api/info/cube"
+        },
+        {
+          "type": "action",
+          "label": "🖥 电脑信息",
+          "action": "/api/info/system"
+        }
+      ],
+      "D": [
+        {
+          "type": "action",
+          "label": "🌐 服务信息",
+          "action": "/api/info/server"
+        },
+        {
+          "type": "action",
+          "label": "🌳 树文件",
+          "action": "/api/info/files"
+        },
+        {
+          "type": "action",
+          "label": "❓ 说明",
+          "action": "/api/info/help"
+        }
+      ],
+      "F": [],
+      "B": [],
+      "R": [],
+      "L": []
+    }
+  }
+}

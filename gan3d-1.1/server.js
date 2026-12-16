@@ -2152,6 +2152,9 @@ function restoreTempTreeSel(root, targetPath) {
         return rows;
     }
 
+// 📍 当前 DSH 窗口会话 (插件 client 监听 sidebarRight.mounted 后 POST /api/dsh/current 上报)
+let dshCurrentSid = '';
+let dshCurrentTs = 0;
 function currentDshSession() {
     try {
         const st = cubeNavigator.exportNavState();
@@ -5459,6 +5462,33 @@ const server = http.createServer((req, res) => {
         return;
     }
 
+    // 📍 当前 DSH 窗口会话上报/读取 — 插件 client 切会话时 POST `{sessionId}` ({} 里传 \'\' 可清空)
+    if (req.url && (req.url === '/api/dsh/current' || req.url.indexOf('/api/dsh/current?') === 0) && (req.method === 'POST' || req.method === 'GET')) {
+        const jcur = (obj) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(obj)); };
+        let bodyC = '';
+        req.on('data', c => { bodyC += c; });
+        req.on('end', () => {
+            try {
+                let sid = '';
+                let hasField = false;
+                try {
+                    const d = JSON.parse(bodyC || '{}');
+                    if (d && typeof d === 'object') {
+                        if (Object.prototype.hasOwnProperty.call(d, 'sessionId')) { sid = String(d.sessionId || ''); hasField = true; }
+                        else if (Object.prototype.hasOwnProperty.call(d, 'id')) { sid = String(d.id || ''); hasField = true; }
+                    }
+                } catch (e) {}
+                if (hasField) {
+                    if (sid && !/^session-[0-9a-f-]+$/i.test(sid)) { jcur({ ok: false, error: 'bad sessionId' }); return; }
+                    dshCurrentSid = sid;
+                    dshCurrentTs = sid ? Date.now() : 0;
+                }
+                jcur({ ok: true, sessionId: dshCurrentSid, ts: dshCurrentTs });
+            } catch (e) { jcur({ ok: false, error: e.message }); }
+        });
+        return;
+    }
+
     // 🌳 导出: 把当前缓冲区 **写回它的来源文件** (不新建文件; 无来源 → 提示先导入/新建)
     if (req.method === 'POST' && req.url === '/api/trees/export') {
         try {
@@ -7680,6 +7710,136 @@ const server = http.createServer((req, res) => {
             try { const t = JSON.parse(fs.readFileSync(NEW_TREE_PATH, 'utf8')).tree; info.blocks = countTreeBlocks(t); info.meta = t.meta || null; } catch (e) { info.blocks = 0; }
             return joutN(info);
         } catch (e) { return joutN({ error: e.message }, 500); }
+    }
+
+    // ℹ️ /api/info/* — 常用信息查询 (方块执行 → 返回 {answer} → 客户端 dsh-answer 显示)
+    if (req.url && req.url.indexOf('/api/info/') === 0 && (req.method === 'GET' || req.method === 'POST')) {
+        const jinfo = (obj) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(obj)); };
+        (async () => {
+            try {
+                const u = new URL(req.url, 'http://x');
+                const op = u.pathname.slice('/api/info/'.length).replace(/\/+$/, '');
+                const now = new Date();
+                const pad2 = (n) => (n < 10 ? '0' : '') + n;
+                const DOW = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+                const fmtT = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+                const dayOfYear = (d) => Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(d.getFullYear(), 0, 1)) / 86400000) + 1;
+                const weekOfYear = (d) => Math.floor((dayOfYear(d) + new Date(d.getFullYear(), 0, 1).getDay() - 1) / 7) + 1;
+                const ans = (title, text) => ({ ok: true, title: title, answer: String(text).slice(0, 380) });
+                const relFromRoot = (p) => { try { const r = path.relative(__dirname, p); return r && !r.startsWith('..') ? r : String(p); } catch (e) { return String(p); } };
+
+                if (op === 'time') {
+                    return jinfo(ans('🕐 当前时间', fmtT(now) + ' ' + DOW[now.getDay()] + ' · 今年第 ' + dayOfYear(now) + ' 天 / 第 ' + weekOfYear(now) + ' 周'));
+                }
+                if (op === 'date') {
+                    const y = now.getFullYear();
+                    const diy = ((y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 366 : 365);
+                    const doy = dayOfYear(now);
+                    return jinfo(ans('📅 今天日期', y + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + ' ' + DOW[now.getDay()] + ' · 第 ' + weekOfYear(now) + ' 周 · 第 ' + doy + '/' + diy + ' 天 (剩 ' + (diy - doy) + ' 天)'));
+                }
+                if (op === 'session') {
+                    let sid = dshCurrentSid || '';
+                    let how = 'DSH 窗口';
+                    if (!sid) { const cur = currentDshSession(); if (cur) { sid = cur.sessionId; how = '光标所在'; } }
+                    if (!sid) {
+                        const fs2 = scanDshSessions() || [];
+                        const all2 = [];
+                        for (const f2 of fs2) for (const sv2 of (f2.sessions || [])) all2.push(sv2);
+                        all2.sort((a, b) => (b.created || 0) - (a.created || 0));
+                        if (all2[0]) { sid = all2[0].id; how = '最近'; }
+                    }
+                    if (!sid) return jinfo(ans('💬 当前会话', '没有可读取的 DSH 会话'));
+                    const sess = dshFindSession(sid) || {};
+                    let nmsg = '';
+                    try { const ms = dshTranscript(sid); if (ms) nmsg = ' · 消息 ' + ms.length + ' 条'; } catch (e) {}
+                    const title = sess.title || ('会话 ' + String(sid).slice(8, 16));
+                    const when = sess.created ? (' · 修改 ' + fmtT(new Date(sess.created)).slice(5, 16)) : '';
+                    const folder = sess.folder ? (' · 项目 ' + String(sess.folder).slice(0, 20)) : '';
+                    return jinfo(ans('💬 当前会话', '[' + how + '] ' + String(title).slice(0, 40) + ' · ' + String(sid).slice(0, 16) + nmsg + when + folder));
+                }
+                if (op === 'sessions') {
+                    const folders = scanDshSessions() || [];
+                    let total = 0, d1 = 0, d7 = 0, d30 = 0;
+                    const all = [];
+                    for (const f of folders) for (const sv of (f.sessions || [])) {
+                        total++; all.push(sv);
+                        const age = Date.now() - (sv.created || 0);
+                        if (age <= 86400000) d1++; if (age <= 7 * 86400000) d7++; if (age <= 30 * 86400000) d30++;
+                    }
+                    all.sort((a, b) => (b.created || 0) - (a.created || 0));
+                    const last3 = all.slice(0, 3).map(x => String(x.title || x.id).slice(0, 18)).join(' | ');
+                    return jinfo(ans('📊 会话统计', total + ' 个会话 / ' + folders.length + ' 个项目 · 24h ' + d1 + ' · 7天 ' + d7 + ' · 30天 ' + d30 + (last3 ? ' · 最近: ' + last3 : '')));
+                }
+                if (op === 'recent') {
+                    const folders = scanDshSessions() || [];
+                    const all = [];
+                    for (const f of folders) for (const sv of (f.sessions || [])) all.push(sv);
+                    all.sort((a, b) => (b.created || 0) - (a.created || 0));
+                    const top = all.slice(0, 4).map((x, i) => (i + 1) + ') ' + String(x.title || ('会话 ' + String(x.id).slice(8, 14))).slice(0, 22) + ' ' + fmtT(new Date(x.created || 0)).slice(5, 16));
+                    return jinfo(ans('📝 最近会话', top.join(' · ') || '没有会话'));
+                }
+                if (op === 'here') {
+                    const snap = cubeNavigator.snapshot();
+                    const pth = (snap.path || []).map(x => x.face + x.block).join(' > ') || '(根)';
+                    const sel = snap.selectedSlot || {};
+                    return jinfo(ans('📍 当前位置', (snap.nodeLabel || '未命名') + ' · 深度 ' + snap.depth + ' · 路径 ' + pth + ' · 光标 ' + snap.face + snap.selected + ' [' + String(sel.label || (sel.type === 'empty' ? '空' : '')).slice(0, 18) + ']'));
+                }
+                if (op === 'buffer') {
+                    const slot = activeBufferSlot();
+                    const ser = cubeNavigator ? cubeNavigator.serialize() : null;
+                    const label = (ser && ser.meta && ser.meta.label) || ('槽' + slot);
+                    const blocks = countTreeBlocks(ser);
+                    const src = __newTreeFile || (slotMeta(slot) || {}).file || '';
+                    let used = 0;
+                    try { used = listBufferSlots().filter(x => x.hasContent).length; } catch (e) {}
+                    return jinfo(ans('🗂 当前缓冲区', '槽' + slot + ' ' + String(label).slice(0, 26) + ' · ' + blocks + ' 块' + (src ? ' · 源 ' + relFromRoot(src).slice(0, 40) : ' · 无来源文件') + ' · 已用 ' + used + '/' + BUFFER_TOTAL));
+                }
+                if (op === 'cube') {
+                    let running = false, mac = '', connected = false, name = '';
+                    try {
+                        if (IS_WIN) {
+                            try { running = platform.procRunning('gan-ble.py'); } catch (e) {}
+                            try { mac = String((CONFIG && (CONFIG.mac || CONFIG.defaultMac)) || '').toUpperCase(); } catch (e) {}
+                            if (Date.now() - bleHeartbeat.ts < 20000 && bleHeartbeat.mac === mac) { connected = !!bleHeartbeat.connected; name = bleHeartbeat.name || ''; }
+                        } else {
+                            try { running = (execSync('pgrep -f gan-ble.py', { encoding: 'utf8' }).trim().length > 0); } catch (e) {}
+                            try { mac = String((CONFIG && (CONFIG.mac || CONFIG.defaultMac)) || '').toUpperCase(); } catch (e) {}
+                            try { const o = execSync('bluetoothctl info ' + ((CONFIG && (CONFIG.mac || CONFIG.defaultMac)) || ''), { encoding: 'utf8', timeout: 5000 }); connected = /Connected: yes/.test(o); const m = o.match(/Name: (.+)/); if (m) name = m[1].trim(); } catch (e) {}
+                        }
+                    } catch (e) {}
+                    const model = String((CONFIG && CONFIG.deviceModels && CONFIG.deviceModels[mac]) || '');
+                    return jinfo(ans('🧊 魔方状态', (connected ? '已连接 ' + (name || '') + (model ? ' (' + model + ')' : '') : '未连接') + ' · MAC ' + (mac || '-') + ' · BLE 进程 ' + (running ? '运行' : '未运行')));
+                }
+                if (op === 'system') {
+                    const os = require('os');
+                    const cpus = os.cpus() || [];
+                    let user = ''; try { user = os.userInfo().username; } catch (e) {}
+                    const gb = (x) => (x / 1073741824).toFixed(1);
+                    const dur = (s) => { s = Math.floor(s); const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return (d ? d + '天' : '') + h + '小时' + m + '分'; };
+                    let ip = ''; try { const nifs = os.networkInterfaces(); for (const k of Object.keys(nifs)) { for (const a of (nifs[k] || [])) { if (a.family === 'IPv4' && !a.internal) { ip = a.address; break; } } if (ip) break; } } catch (e) {}
+                    return jinfo(ans('🖥 电脑信息', (os.hostname() || '') + (user ? ' / ' + user : '') + ' · ' + os.platform() + '/' + os.arch() + ' · Node ' + process.version + ' · ' + cpus.length + ' 核 · 内存 ' + gb(os.totalmem() - os.freemem()) + '/' + gb(os.totalmem()) + ' GB · 开机 ' + dur(os.uptime()) + (ip ? ' · IP ' + ip : '')));
+                }
+                if (op === 'server') {
+                    const dur = (s) => { s = Math.floor(s); const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return (d ? d + '天' : '') + h + '小时' + m + '分'; };
+                    let wsN = 0; try { wsN = wss.clients.size; } catch (e) {}
+                    return jinfo(ans('🌐 服务信息', '端口 ' + (PORT || 8765) + ' · 运行 ' + dur(process.uptime()) + ' · 模式 ' + uiMode + ' · 槽 ' + activeBufferSlot() + ' · WS 客户端 ' + wsN + ' · PID ' + process.pid));
+                }
+                if (op === 'files') {
+                    let files = [];
+                    try { files = listTreeBuffers() || []; } catch (e) {}
+                    let blocks = 0; for (const f of files) blocks += (f.blocks || 0);
+                    const top = files.slice().sort((a, b) => (b.blocks || 0) - (a.blocks || 0)).slice(0, 4).map(f => f.name + '(' + (f.blocks || 0) + ')').join(' · ');
+                    return jinfo(ans('🌳 树文件', files.length + ' 个文件 · 共 ' + blocks + ' 块 · 最大: ' + top));
+                }
+                if (op === 'help') {
+                    return jinfo(ans('❓ 说明', '常用信息: 执行方块即查一次, 结果显示为提示条; 长答案点提示条可打开分页阅读。源文件 exports/dsh-info.json · 路由 /api/info/*'));
+                }
+                return jinfo({ ok: false, error: '未知信息项: ' + op });
+            } catch (e) {
+                return jinfo({ ok: false, error: e.message });
+            }
+        })();
+        return;
     }
 
     if (req.method === 'GET' && req.url === '/api/dsh/sessions') {

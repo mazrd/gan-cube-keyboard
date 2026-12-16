@@ -16,6 +16,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   };
   global.document = { addEventListener() {}, removeEventListener() {}, querySelectorAll() { return []; } };
   global.WebSocket = function () { this.close = () => {}; this.addEventListener = () => {}; };
+  const reportCalls = [];
+  global.fetch = async (url, opts) => {
+    try {
+      if (typeof url === 'string' && url.indexOf('/api/dsh/current') >= 0) {
+        reportCalls.push(JSON.parse((opts && opts.body) || '{}').sessionId);
+      }
+    } catch (e) {}
+    return { ok: true, json: async () => ({}) };
+  };
   (0, eval)(src);
   if (!def || !def.factory) { console.log('FAIL load'); process.exit(1); }
   const React = { createElement() { return null; }, useEffect() {}, useRef(v) { return { current: v }; }, useState(v) { return [v, () => {}]; } };
@@ -52,29 +61,39 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ready = true;
   await sleep(700);
   const afterReady = openCalls;
-  log('initial(ready) openCalls =', afterReady, '(期望 1)');
+  const reportedInit = reportCalls.slice();
+  log('initial(ready) openCalls =', afterReady, '(期望 1); report =', JSON.stringify(reportedInit));
 
   setMounted('session-b');
   ready = false; setTimeout(() => { ready = true; }, 150);
   await sleep(900);
   const afterB = openCalls;
-  log('switch→B openCalls =', afterB, '(期望 2)');
+  const reportedB = reportCalls.slice();
+  log('switch→B openCalls =', afterB, '(期望 2); report =', JSON.stringify(reportedB));
 
   setMounted(undefined);
   await sleep(600);
   const afterUndef = openCalls;
+  const reportAfterUndef = reportCalls.length;
   log('switch→(none) openCalls =', afterUndef, '(期望 2)');
 
   setMounted('session-a');
   await sleep(600);
   const afterA = openCalls;
-  log('switch→A openCalls =', afterA, '(期望 3)');
+  const reportedA = reportCalls.slice();
+  log('switch→A openCalls =', afterA, '(期望 3); report =', JSON.stringify(reportedA));
 
   await sleep(1600);   // 多等一个轮询周期: 同一会话不应重复 openTab
   const afterPoll = openCalls;
   log('same session poll openCalls =', afterPoll, '(期望 3)');
 
-  const ok = afterReady === 1 && afterB === 2 && afterUndef === 2 && afterA === 3 && afterPoll === 3 && openedKind === 'gan-cube';
+  const okReport = reportedInit.indexOf('session-a') >= 0 &&
+    reportedB.indexOf('session-b') >= 0 &&
+    reportAfterUndef === 2 && reportCalls.length === 3 &&
+    reportedA.filter(x => x === 'session-a').length >= 2;
+  const ok = afterReady === 1 && afterB === 2 && afterUndef === 2 && afterA === 3 && afterPoll === 3 &&
+    openedKind === 'gan-cube' && okReport;
+  log('report check =', okReport);
   console.log(ok ? 'PASS' : 'FAIL');
   process.exit(ok ? 0 : 1);
 })();

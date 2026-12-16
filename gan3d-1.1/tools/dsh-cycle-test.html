@@ -364,6 +364,7 @@ window.__ModuleLoader__.load({
         //     (openTab 会自动展开该列并显示/新建本页; 该会话 store 未就绪时会抛错 → 重试)
         ctx.effect(() => {
           let last = undefined;
+          let lastReport = 0;
           const timers = [];
           let polling = 0;
           let mounted = null;
@@ -372,12 +373,28 @@ window.__ModuleLoader__.load({
             try { ctx.sidebarRight.openTab(KIND); return; }
             catch (e) { if (tries > 0) timers.push(setTimeout(() => ensureOpen(tries - 1), 250)); }
           };
+          // 📍 把「当前会话」上报给魔方服务 (常用信息文件里的「当前会话」读它)
+          const report = (sid) => {
+            try {
+              fetch(BASE + '/api/dsh/current', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sessionId: sid }),
+              }).catch(() => {});
+            } catch (e) {}
+          };
           const check = () => {
             let sid;
             try { sid = mounted && typeof mounted.getSnapshot === 'function' ? mounted.getSnapshot() : undefined; } catch (e) {}
-            if (!sid || sid === last) return;
-            last = sid;
-            ensureOpen(12);   // 最多重试 ~3s (等该会话的席位/store 创建)
+            if (!sid) return;
+            if (sid !== last) {
+              last = sid;
+              lastReport = Date.now();
+              ensureOpen(12);   // 最多重试 ~3s (等该会话的席位/store 创建)
+              report(sid);
+            } else if (Date.now() - lastReport > 30000) {
+              lastReport = Date.now();
+              report(sid);      // 30s 一次: 服务重启后也能补上
+            }
           };
           let unsub = null;
           try { if (mounted && typeof mounted.subscribe === 'function') unsub = mounted.subscribe(check); } catch (e) {}
