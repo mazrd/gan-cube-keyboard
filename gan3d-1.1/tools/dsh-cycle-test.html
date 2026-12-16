@@ -358,17 +358,43 @@ window.__ModuleLoader__.load({
           };
         }, 'gan-cube: session cycle');
 
-        // ④ 自动打开: 多次重试 (会话挂载时序不定; 无会话时 openTab 抛错被吞)
-        const delays = [1200, 5000, 15000, 40000];
-        const timers = delays.map(d => setTimeout(() => {
-          try { ctx.sidebarRight.openTab(KIND); } catch (e) { /* 无会话/右栏未就绪: 下次重试 */ }
-        }, d));
-        try { ctx.effect(() => () => timers.forEach(clearTimeout), 'gan-cube: auto-open timers'); } catch (e) {}
+        // ④b 🎯 切换会话后默认展开本页: DSH 右侧栏布局按【会话】独立存 localStorage
+        //     (`dsh.sidebar-right.v1.<sessionId>`)。切换到的新会话往往是「收起 / 没有本页 tab」的空停靠面
+        //     → 监听「屏幕上的会话」(ctx.sidebarRight.mounted) 变化, 切到新会话就 openTab(KIND)
+        //     (openTab 会自动展开该列并显示/新建本页; 该会话 store 未就绪时会抛错 → 重试)
+        ctx.effect(() => {
+          let last = undefined;
+          const timers = [];
+          let polling = 0;
+          let mounted = null;
+          try { mounted = ctx.sidebarRight && ctx.sidebarRight.mounted; } catch (e) {}
+          const ensureOpen = (tries) => {
+            try { ctx.sidebarRight.openTab(KIND); return; }
+            catch (e) { if (tries > 0) timers.push(setTimeout(() => ensureOpen(tries - 1), 250)); }
+          };
+          const check = () => {
+            let sid;
+            try { sid = mounted && typeof mounted.getSnapshot === 'function' ? mounted.getSnapshot() : undefined; } catch (e) {}
+            if (!sid || sid === last) return;
+            last = sid;
+            ensureOpen(12);   // 最多重试 ~3s (等该会话的席位/store 创建)
+          };
+          let unsub = null;
+          try { if (mounted && typeof mounted.subscribe === 'function') unsub = mounted.subscribe(check); } catch (e) {}
+          try { check(); polling = setInterval(check, 1500); } catch (e) {}
+          return () => {
+            try { if (typeof unsub === 'function') unsub(); } catch (e) {}
+            try { clearInterval(polling); } catch (e) {}
+            timers.forEach(clearTimeout);
+          };
+        }, 'gan-cube: expand on session switch');
+
+        // (④ 的 1.2/5/15/40s 定时自动打开已由 ④b 取代: 初始 / 切会话 / 失败重试 都走 ④b,
+        //   免得旧定时器在切换后额外重复 openTab 闪一下)
       },
     };
   },
 });
-
 </script>
 <script>
 (function () {
