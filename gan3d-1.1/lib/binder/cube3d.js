@@ -1454,8 +1454,14 @@ function initCube() {
       while (dth < -Math.PI) dth += 2 * Math.PI;
       _viewAuto = null;
       _viewNoAuto = false;   // 新缓动默认允许到位后自转
-      // 📏 记下动画前的「投影占比」, 到位后还原 → 切视角/选单面都不改变表观大小
-      try { var _ff = _fillFrac(); if (_ff > 0.05) _normTarget = _ff; } catch (eF) {}
+      // 📏 归一到「刷新后」的基准占比 (_refFrac, 稳定值)。
+      //    以前记"当时"的瞬时占比: 自转/视角角度一变占比就变 → 每次切视角再回面都漂移
+      //    (实测 0.70 → 0.84 → 0.88, 半径 13.4 → 11.5 → 11.0), 用户看到"越来越小/越来越大" ✗
+      try {
+        if (!(_refFrac > 0.05)) _setRefFracFromNow();
+        if (_refFrac > 0.05) _normTarget = _refFrac;
+        else { var _ff = _fillFrac(); if (_ff > 0.05) _normTarget = _ff; }
+      } catch (eF) {}
       _viewTween = { r0: r0, th0: th0, ph0: ph0, dr: r1 - r0, dth: dth, dph: ph1 - ph0, t0: performance.now(), dur: dur || 900 };
       cubeWake();
       return true;
@@ -1649,7 +1655,13 @@ function initCube() {
       } else { busyV = true; }
     }
     // 📏 程序化切视角/选面到位后, 把表观大小归一 (直视单面时投影变小的问题)
-    if (_needNormalizeSize && !_viewTween) { _needNormalizeSize = false; _normalizeCubeSize(_normTarget); }
+    if (_needNormalizeSize && !_viewTween) {
+      _needNormalizeSize = false;
+      _normalizeCubeSize(_normTarget);
+      // 自转是在 tween 到位的同一帧里建的 (r 记的是归一化之前的半径) → 归一化改完半径要同步给自转,
+      // 否则下一帧 _viewAuto 用旧 r 把相机又拉回去 (归一化白做 → 大小漂移)
+      if (_viewAuto && cubeCamera) { try { _viewAuto.r = cubeCamera.position.length(); } catch (e0) {} }
+    }
     // 🎥 持续缓慢自转: 水平环绕 (拖拽/新手势即停)
     if (cubeCamera && !_viewTween && _viewAuto) {
       var _now = performance.now();
@@ -2104,11 +2116,22 @@ function initCube() {
   //    做法: 动画开始前记下当时的"投影占画面比例", 动画结束后把相机距离调到同一比例。
   //    (透视下投影尺寸不是简单 1/r, 所以用阻尼迭代, 6 次内收敛)
   var _needNormalizeSize = false;
-  var _normTarget = 0.90;              // 目标占比: 默认 90%; 切视角/选面前会改成"当时的占比"
+  var _normTarget = 0.90;              // 目标占比: 默认 90%; 切视角/选面前会改成"刷新后的基准"
+  var _refFrac = 0;                    // 「刷新后」的基准占比 (页面加载装框后定一次), 之后切视角/选面都归一到它
+  function _setRefFracFromNow() {
+    try {
+      var f = _fillFrac();
+      if (f > 0.05) _refFrac = Math.min(1, f);
+    } catch (e) {}
+  }
   function _fillFrac() {
     if (!cubeRenderer || !cubeGroup) return 0;
     var el = cubeRenderer.domElement;
-    var w = el.clientWidth || 0, h = el.clientHeight || 0;
+    // ⚠️ 必须和 _cubeScreenBox 用同一坐标系: 那里用 getBoundingClientRect (视觉/布局像素),
+    //    这里若用 clientWidth 会在 canvas 被 CSS 缩放时量出错误占比 (如 420 宽被当成 323)
+    var rc = null;
+    try { rc = el.getBoundingClientRect(); } catch (e) {}
+    var w = (rc && rc.width) || el.clientWidth || 0, h = (rc && rc.height) || el.clientHeight || 0;
     if (!w || !h) return 0;
     var b = _cubeScreenBox();
     if (!b) return 0;
@@ -2138,6 +2161,7 @@ function initCube() {
   }
   window.cube3dNormalizeSize = _normalizeCubeSize;
   window.__cubeFillFrac = _fillFrac;   // 调试: 读当前投影占比
+  window.__cubeGetRefFrac = function () { return _refFrac; };   // 调试: 读「刷新后」基准占比
   window.__cubeGetQual = function () {   // 调试: 读渲染质量参数
     try {
       var el = cubeRenderer && cubeRenderer.domElement;
@@ -2191,6 +2215,7 @@ function initCube() {
     if (!container) return;
     const w = container.clientWidth || 280;
     const h = container.clientHeight || 280;
+    const realSize = container.clientWidth > 0 && container.clientHeight > 0;   // 50ms 首次调用时布局可能还没好 (回退 280)
     const full = document.body.classList.contains('cube-fullscreen');
     if (location.search.indexOf('cubedbg=1') >= 0) {
       console.log('[CUBEDBG] cube3d._resizeCube w=' + w + ' h=' + h + ' full=' + full +
@@ -2202,9 +2227,13 @@ function initCube() {
     if (_lastViewMode !== full) {   // 首次 or 全屏切换 → 用该模式的默认视角
       _lastViewMode = full;
       window.cube3dApplyDefaultView(full);
+      _refFrac = 0;                 // 模式/布局变了 → 「刷新后的基准占比」重新取
     }
     cubeCamera.updateProjectionMatrix();
     _fitCubeToCanvas();             // 窄面板: 只往外推, 不往里拉
+    // 📏 首次装框完成后, 把此刻的占比定为「刷新后的基准」; 之后每次切视角/选面都归一到它
+    //    (只在容器真实有尺寸时取, 避免 50ms 那次用 280 回退尺寸量出错的基准)
+    if (realSize && !(_refFrac > 0.05)) _setRefFracFromNow();
   };
   setTimeout(function(){ if (window._resizeCube) window._resizeCube(); }, 50);
   window.addEventListener('resize', function(){ if (window._resizeCube) window._resizeCube(); });
