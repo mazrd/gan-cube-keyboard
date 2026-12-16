@@ -2721,9 +2721,13 @@ function connectCubeWS() {
           });
         }
         if (msg.ev === 'dsh-answer') {
-          var _a = String(msg.answer || '').replace(/\s+/g, ' ').slice(0, 80);
-          if (window.__readerPush) window.__readerPush(msg.title || 'dsh', String(msg.answer || ''));
-          if (window.showToast) window.showToast('🤖 ' + (msg.title || '') + ' → ' + _a + (String(msg.answer || '').length > 80 ? '… 📄点此分页读' : ''), false, function () { if (window.__readerOpen) window.__readerOpen(); });
+          var _ans = String(msg.answer || '');
+          if (window.__readerPush) window.__readerPush(msg.title || 'dsh', _ans);
+          if (window.showInfoBanner) window.showInfoBanner(msg.title || '信息', _ans || '(空)');
+          else {
+            var _a = _ans.replace(/\s+/g, ' ').slice(0, 80);
+            if (window.showToast) window.showToast('🤖 ' + (msg.title || '') + ' → ' + _a + (_ans.length > 80 ? '… 📄点此分页读' : ''), false, function () { if (window.__readerOpen) window.__readerOpen(); });
+          }
         }
         if (msg.ev === 'pkg-mark') {
           window.setPkgBadge(msg.on, msg);
@@ -2746,8 +2750,11 @@ function connectCubeWS() {
         }
         if (msg.ev === 'pkg-answer') {
           if (window.__readerPush) window.__readerPush(msg.title || 'Agent', String(msg.answer || ''));
-          var _pa = String(msg.answer || '').replace(/\s+/g, ' ').slice(0, 100);
-          if (window.showToast) window.showToast('🤖 ' + (msg.title || 'Agent') + ': ' + _pa + (String(msg.answer || '').length > 100 ? '… 📄点此分页读' : ''), false, function () { if (window.__readerOpen) window.__readerOpen(); });
+          if (window.showInfoBanner) window.showInfoBanner(msg.title || 'Agent', String(msg.answer || ''));
+          else {
+            var _pa = String(msg.answer || '').replace(/\s+/g, ' ').slice(0, 100);
+            if (window.showToast) window.showToast('🤖 ' + (msg.title || 'Agent') + ': ' + _pa + (String(msg.answer || '').length > 100 ? '… 📄点此分页读' : ''), false, function () { if (window.__readerOpen) window.__readerOpen(); });
+          }
         }
         // 🎹 动作和弦执行 (navStream 下 4 步手势 → 按键宏/文本/脚本)
         if (msg.ev === 'chord-exec') {
@@ -2760,9 +2767,12 @@ function connectCubeWS() {
         // 🤖 pi agent 回答 → 全文进阅读器 (与 dsh/信息包同机制) + 点 toast 分页读
         if (msg.ev === 'pi-answer') {
           if (window.__readerPush) window.__readerPush('🤖 pi: ' + String(msg.prompt || '会话'), String(msg.answer || ''));
-          var _pa = String(msg.answer || '').replace(/\s+/g, ' ').slice(0, 90);
-          var _tail = msg.replay ? '' : (' · ' + (msg.lines || 0) + ' 块 · ' + Math.round((msg.ms || 0) / 1000) + 's');
-          if (window.showToast) window.showToast('🤖 pi: ' + _pa + _tail + '  📄点此分页读', false, function () { if (window.__readerOpen) window.__readerOpen(); });
+          if (window.showInfoBanner) window.showInfoBanner('🤖 pi: ' + String(msg.prompt || '会话'), String(msg.answer || ''));
+          else {
+            var _pa = String(msg.answer || '').replace(/\s+/g, ' ').slice(0, 90);
+            var _tail = msg.replay ? '' : (' · ' + (msg.lines || 0) + ' 块 · ' + Math.round((msg.ms || 0) / 1000) + 's');
+            if (window.showToast) window.showToast('🤖 pi: ' + _pa + _tail + '  📄点此分页读', false, function () { if (window.__readerOpen) window.__readerOpen(); });
+          }
         }
         if (msg.ev === 'pkg-error') {
           if (window.showToast) window.showToast('📦 信息包失败: ' + (msg.error || '未知错误'), true);

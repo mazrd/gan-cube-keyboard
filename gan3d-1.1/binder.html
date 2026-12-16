@@ -703,6 +703,28 @@ body.dragging-active .slot.magnetic { transition: none !important; }
 #toast.show { opacity: 1; }
 #toast.warn { color: var(--orange); border-color: var(--orange); }
 
+/* ---- ℹ️ 信息答案条: 显示在网页上方 (不遮魔方中间); 点正文/📄 分页看全文 ---- */
+#info-banner {
+  position: fixed; top: 8px; left: 8px; right: 8px; margin: 0 auto;
+  max-width: 860px; max-height: 34vh;
+  display: flex; flex-direction: column;
+  background: var(--bg-secondary); color: var(--text-primary);
+  border: 1px solid var(--green); border-radius: var(--radius);
+  box-shadow: 0 8px 26px rgba(0,0,0,.5);
+  z-index: 190; opacity: 0; pointer-events: none;
+  transition: opacity .18s ease;
+}
+#info-banner.show { opacity: 1; pointer-events: auto; }
+#info-banner[hidden] { display: none; }
+body:not(.tree-only) #info-banner { top: 48px; }   /* 普通模式: 避让顶部 toolbar */
+#info-banner-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font: 600 13px var(--font-mono); border-bottom: 1px solid rgba(128,128,140,.25); flex: 0 0 auto; }
+#info-banner-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#info-banner .ib-btn { background: transparent; border: 1px solid rgba(128,128,140,.4); color: inherit; border-radius: 5px; font-size: 11px; padding: 1px 7px; line-height: 18px; cursor: pointer; flex-shrink: 0; }
+#info-banner .ib-btn:hover { border-color: var(--green); }
+#info-banner-body { flex: 1 1 auto; overflow: auto; padding: 8px 12px; font: 13px/1.55 var(--font-mono); white-space: pre-wrap; word-break: break-word; cursor: pointer; }
+.small-screen #info-banner { top: 6px; max-height: 30vh; }
+.small-screen #info-banner-body { font-size: 14px; }
+
 /* ---- Scrollbar ---- */
 ::-webkit-scrollbar { width: 5px; }
 ::-webkit-scrollbar-track { background: var(--bg-primary); }
@@ -1599,6 +1621,16 @@ body.cube-fullscreen #workspace { height: 100vh; }
 
 <div id="toast"></div>
 
+<!-- ℹ️ 信息答案条 (dsh-answer / 信息包 / pi 回答 → 网页上方显示, 不遮魔方中间) -->
+<div id="info-banner" hidden>
+  <div id="info-banner-head">
+    <span id="info-banner-title">信息</span>
+    <button class="ib-btn" id="info-banner-more" title="打开分页阅读器看全文 (也可点正文)">📄 分页</button>
+    <button class="ib-btn" id="info-banner-close" title="收起">✕</button>
+  </div>
+  <div id="info-banner-body"></div>
+</div>
+
 <!-- ============================================================ -->
 <!-- JAVASCRIPT                                                   -->
 <!-- ============================================================ -->
@@ -1622,10 +1654,10 @@ body.cube-fullscreen #workspace { height: 100vh; }
 <script src="lib/binder/bindings.js?v=focus-012"></script>
 <script src="lib/binder/render.js?v=202609132330"></script>
 <script src="lib/binder/dragdrop.js?v=202609132330"></script>
-<script src="lib/binder/cube3d.js?v=viewnorm-002"></script>
+<script src="lib/binder/cube3d.js?v=infobar-001"></script>
 <script src="lib/binder/ble.js?v=privacy-001"></script>
 <script src="lib/binder/commands.js?v=privacy-001"></script>
-<script src="lib/binder/init.js?v=modal-001"></script>
+<script src="lib/binder/init.js?v=infobar-001"></script>
 <script src="lib/binder/boardui.js?v=modal-001"></script>
 <script src="lib/binder/modelib.js?v=202609132330"></script>
 <script src="lib/binder/winmode.js?v=modal-001"></script>

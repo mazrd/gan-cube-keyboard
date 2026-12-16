@@ -37,6 +37,43 @@ function showToast(msg, isWarn, onClick) {
   toastTimer = setTimeout(() => { el.className = ''; el.onclick = null; }, 2500);
 }
 
+// ℹ️ 顶部信息条 (dsh-answer / 常用信息方块): 显示在网页上方, 不占中间; 点正文或 📄 打开分页;
+//    ⚠ toast 在 WS 导航处理期间被 __toastQuiet 静默 → 所以信息类回答不能只靠 showToast (会"无法展示")
+let _infoTimer = null, _infoBound = false;
+function _infoBind() {
+  if (_infoBound) return;
+  var el = document.getElementById('info-banner');
+  if (!el) return;
+  _infoBound = true;
+  var closeBtn = document.getElementById('info-banner-close');
+  var moreBtn = document.getElementById('info-banner-more');
+  var bodyEl = document.getElementById('info-banner-body');
+  if (closeBtn) closeBtn.addEventListener('click', function (e) { e.stopPropagation(); window.hideInfoBanner(); });
+  if (moreBtn) moreBtn.addEventListener('click', function (e) { e.stopPropagation(); if (window.__readerOpen) window.__readerOpen(0); });
+  if (bodyEl) bodyEl.addEventListener('click', function () { if (window.__readerOpen) window.__readerOpen(0); });
+}
+function showInfoBanner(title, text) {
+  var el = document.getElementById('info-banner');
+  if (!el) { if (window.showToast) window.showToast(String(title || '') + ' → ' + String(text || ''), false); return; }
+  _infoBind();
+  var tEl = document.getElementById('info-banner-title');
+  var bEl = document.getElementById('info-banner-body');
+  if (tEl) tEl.textContent = title || '信息';
+  if (bEl) { bEl.textContent = String(text == null ? '' : text); bEl.scrollTop = 0; }
+  el.hidden = false;
+  el.classList.add('show');
+  if (_infoTimer) clearTimeout(_infoTimer);
+  var n = String(text == null ? '' : text).length;
+  var ms = 5000 + Math.min(15000, n * 120);   // 短答案 ~5s, 长答案最多 20s
+  _infoTimer = setTimeout(function () { window.hideInfoBanner(); }, ms);
+}
+window.showInfoBanner = showInfoBanner;
+window.hideInfoBanner = function () {
+  var el = document.getElementById('info-banner');
+  if (el) { el.classList.remove('show'); el.hidden = true; }
+  if (_infoTimer) { clearTimeout(_infoTimer); _infoTimer = null; }
+};
+
 // ================================================================
 // 10. INITIALIZATION & EVENT BINDING
 // ================================================================
