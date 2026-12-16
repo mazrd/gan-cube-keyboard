@@ -3303,7 +3303,7 @@ function connectCubeWS() {
         // 🎯 光圈跟随: 光圈的 face 变化 → 魔方自动转到该面
         //    视角切换(R'R+1~6)例外: 保持所选视角不被立即吸成"单面视图";
         //    记住当前面, 光圈换到别的面时才恢复跟随
-        if (msg.ev === 'view') {
+        if (msg.ev === 'view' || msg.ev === 'toggle-panel') {
           if (msg.nav && msg.nav.face) window.__lastAutoFace = msg.nav.face;
         } else if (msg.nav && msg.nav.face && window.cube3dAutoFace) {
           window.cube3dAutoFace(msg.nav.face, msg.ev === 'tree-enter' || msg.ev === 'vocab-exit' || msg.ev === 'file-exit' || msg.ev === 'set-restore');

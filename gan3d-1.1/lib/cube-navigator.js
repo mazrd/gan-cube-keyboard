@@ -126,7 +126,8 @@
     'execute': '执行/下钻', 'descend': '进入', 'back': '返回',
     'root': '回根', 'cancel': '取消', 'toggle-mode': '切模式',
     'repeat-last': '↻ 重复上一个方块', 'bind': '绑定模式(已废弃)',
-    'bindtext': '文本/语音绑定', 'export-tree': '导出(写回来源文件)', 'clear-action': '清除动作' 
+    'bindtext': '文本/语音绑定', 'export-tree': '导出(写回来源文件)', 'clear-action': '清除动作',
+      'toggle-panel': '展开/收起按钮面板' 
   };
 
   var N_BLOCK = 9;   // 每面 9 块
@@ -651,7 +652,8 @@
             }
             // 🔗 9 = 链接 (两态: 无标记→标记目标; 有标记→当前块链接到它) — 原 8/9 成对, 8 让位给哲学阐释
             if (vd === 9) {
-              r.event = 'linknow';
+              // 🔽 展开/收起网页底部按钮面板 (原 linknow 链接: 改由手势让位给面板开关)
+              r.event = 'toggle-panel';
               r.face = curFace(); r.block = curSelected(); r.selected = curSelected();
               r.snapshot = snapshot(); return r;
             }
@@ -858,8 +860,11 @@
           clearTokBuf();
           state.partialStart = null;
           return { event: 'root' };
+        case 'toggle-panel':
+          // 🔽 展开/收起底部按钮面板 (客户端 nav2d 收到 toggle-panel 时点 #cnb-toggle)
+          return { event: 'toggle-panel', face: curFace(), block: curSelected(), selected: curSelected() };
         case 'export-vocab':
-          // 📤 导出全树词汇
+          // 📤 导出全树词汇 (原手势 R'R+9, 现保留实现)
           return { event: 'export-vocab', face: curFace(), block: curSelected(), selected: curSelected() };
         case 'vocabtable':
           // 2D 词汇表: 携带当前面/格 (作为默认列/行) , 客户端弹 Excel 词汇表

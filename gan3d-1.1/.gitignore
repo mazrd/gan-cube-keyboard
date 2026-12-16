@@ -42,3 +42,5 @@ images/*.webp
 exports/packages/
 recordings/
 exports/魔方录制-*.mp4
+
+buffer-nav-memory.json

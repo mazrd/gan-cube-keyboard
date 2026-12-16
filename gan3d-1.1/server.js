@@ -534,7 +534,73 @@ function scheduleSaveNavMem() {
         try {
             if (cubeNavigator && cubeNavigator.exportMem) atomicWrite(NAV_MEM_PATH, JSON.stringify(cubeNavigator.exportMem()));
         } catch (e) {}
+        try { captureSlotNav(activeBufferSlot()); } catch (e2) {}
     }, 3000);
+}
+
+// ── 🧩 缓冲区导航位置记忆 (buffer-nav-memory.json) ──
+//    每个槽记住"上次在哪一层(path) + 哪一面哪一块"; 切槽回来恢复原位, 不再回根
+const SLOT_NAV_MEM_PATH = path.join(__dirname, 'buffer-nav-memory.json');
+let __slotNavMem = {};
+try {
+    if (fs.existsSync(SLOT_NAV_MEM_PATH)) {
+        const _o = JSON.parse(fs.readFileSync(SLOT_NAV_MEM_PATH, 'utf8') || '{}');
+        if (_o && _o.slots && typeof _o.slots === 'object') __slotNavMem = _o.slots;
+    }
+} catch (e) { console.log('[SLOT-NAV] 加载 × ' + e.message); }
+// 启动时(活动 = 主树): 恢复到主树上次位置 (树切换栈此时还没建, 直接按槽1恢复)
+try { if (cubeNavigator && cubeTreeRoot) applySlotNav(cubeTreeRoot, 1); } catch (e) { console.log('[SLOT-NAV] 启动恢复 × ' + e.message); }
+let _slotNavTimer = null;
+function flushSlotNavMem() {
+    try { atomicWrite(SLOT_NAV_MEM_PATH, JSON.stringify({ slots: __slotNavMem, ts: Date.now() }, null, 2)); } catch (e) {}
+}
+function scheduleSaveSlotNavMem() {
+    if (_slotNavTimer) return;
+    _slotNavTimer = setTimeout(function () { _slotNavTimer = null; flushSlotNavMem(); }, 1200);
+}
+function captureSlotNav(slot) {
+    try {
+        slot = parseInt(slot, 10) || 0;
+        if (!cubeNavigator || !slot) return;
+        const s = cubeNavigator.snapshot();
+        __slotNavMem[slot] = {
+            path: (s.path || []).map(function (p) { return { face: p.face, block: p.block }; }),
+            face: s.face || 'U',
+            selected: s.selected || 1,
+            ts: Date.now()
+        };
+        scheduleSaveSlotNavMem();
+    } catch (e) {}
+}
+function forgetSlotNav(slot) {
+    try { delete __slotNavMem[parseInt(slot, 10) || 0]; scheduleSaveSlotNavMem(); } catch (e) {}
+}
+// 按记忆恢复某槽的位置: 从 root 沿 path 逐层挂 stack, 顶层设成记忆的面/块
+function applySlotNav(root, slot) {
+    try {
+        slot = parseInt(slot, 10) || 0;
+        const rec = slot ? __slotNavMem[slot] : null;
+        if (!rec || !cubeNavigator) return false;
+        const st = cubeNavigator.exportNavState ? cubeNavigator.exportNavState() : null;
+        const r = (st && st.root) || root;
+        if (!r) return false;
+        const stack = [{ node: r, face: 'U', selected: 1 }];
+        let node = r;
+        const arr = Array.isArray(rec.path) ? rec.path : [];
+        for (let i = 0; i < arr.length; i++) {
+            const seg = arr[i] || {};
+            const sl = node && node.faces && node.faces[seg.face] && node.faces[seg.face][(parseInt(seg.block, 10) || 0) - 1];
+            if (!sl || !sl.sub) break;
+            node = sl.sub;
+            stack.push({ node: node, face: 'U', selected: 1, segment: { face: seg.face, block: parseInt(seg.block, 10) || 1 } });
+        }
+        const top = stack[stack.length - 1];
+        top.face = /^[UDFBRL]$/i.test(String(rec.face || '')) ? String(rec.face).toUpperCase() : 'U';
+        top.selected = Math.min(9, Math.max(1, parseInt(rec.selected, 10) || 1));
+        cubeNavigator.importNavState({ root: r, stack: stack, rootSel: top.selected });
+        console.log('[SLOT-NAV] 槽' + slot + ' 恢复位置: ' + (arr.map(function (p) { return p.face + p.block; }).join('/') || '根') + ' → ' + top.face + top.selected);
+        return true;
+    } catch (e) { console.log('[SLOT-NAV] 恢复 × ' + e.message); return false; }
 }
 
 function saveBookmarkNow(face, block, pathArr, crumb) {
@@ -3490,6 +3556,7 @@ function bufferContentOf(slot) {
 // 切到某缓冲区槽 (1=主树; 2..9=缓冲区, 空槽也照样切 = 空的可编辑视图)
 function switchToSlot(n) {
     n = Math.max(1, Math.min(BUFFER_TOTAL, parseInt(n, 10) || 1));
+    try { captureSlotNav(activeBufferSlot()); } catch (e0) {}   // 离开前记住当前槽的位置
     if (n === 1) {
         const out = openTreeBuffer('main');
         out.slot = 1;
@@ -3541,6 +3608,7 @@ function importIntoActiveSlot(opts) {
         // 主树: 直接替换 + 落盘 (主树本身就是 cube-tree.json)
         cubeTreeRoot = t;
         cubeNavigator = CubeNavigator.createNavigator(cubeTreeRoot);
+        forgetSlotNav(1);
         if (cubeNavigator.setTimeouts) cubeNavigator.setTimeouts(NAV_PARTIAL_MS, NAV_RESET_MS);
         saveCubeTree();
         const nav = cubeNavigator.snapshot();
@@ -3558,6 +3626,7 @@ function importIntoActiveSlot(opts) {
     if (top) { top.saved = cubeNavigator.exportNavState(); top.realSaved = top.saved; top.dirty = true; }
     const _lab = (t.meta && t.meta.label) || (source ? path.basename(source) : ('缓冲区 ' + slot));
     setSlotMeta(slot, { file: __newTreeFile || null, label: _lab, t: Date.now() });
+    forgetSlotNav(slot);
     saveCubeTree();
     const nav = cubeNavigator.snapshot();
     broadcast({ type: 'nav', ev: 'tree-import', tree: cubeNavigator.serialize(), nav: nav, slot: slot, file: source || '' });
@@ -3690,12 +3759,14 @@ function openTreeBuffer(id) {
     //     切换时再写一遍只会把用户文件重新格式化 (无意义风险)
     const abs = resolveTreeBufferPath(id);
     if (abs === CUBE_TREE_PATH) {
+        try { captureSlotNav(activeBufferSlot()); } catch (e0) {}
         popAllTempTrees();
         try {
             __newTreeRoot = null; __newTreeFile = null;
             if (cubeNavigator.setTreeTag) cubeNavigator.setTreeTag('main');
             cubeNavigator.importNavState({ root: cubeTreeRoot, stack: [{ node: cubeTreeRoot, face: 'U', selected: 1 }], rootSel: 1 });
             if (cubeNavigator.setTimeouts) cubeNavigator.setTimeouts(NAV_PARTIAL_MS, NAV_RESET_MS);
+            applySlotNav(cubeTreeRoot, 1);   // 🧩 回主树也恢复上次位置 (不再回根)
         } catch (e) { console.log('[BUFFER] 回主树 × ' + e.message); }
         uiMode = 'action'; bindSince = 0;
         const nav = cubeNavigator.snapshot();
@@ -3743,6 +3814,7 @@ function mountNewTree(targetPath, kind, opts) {
     cubeNavigator.importNavState({ root: root, stack: [{ node: root, face: 'U', selected: 1 }] });
     if (cubeNavigator.setTimeouts) cubeNavigator.setTimeouts(NAV_PARTIAL_MS, NAV_RESET_MS);
     restoreTempTreeSel(root, targetPath);
+    if (kind === 'buffer') applySlotNav(root, opts.slot || 0);   // 🧩 缓冲区: 恢复该槽上次的层/面/块
     // buffer = 跟主树一样的用法 (执行块动作); vocab = RR'1 拾取到主树目标
     if (kind === 'buffer') { uiMode = 'action'; bindSince = 0; } else { uiMode = 'vocab'; bindSince = Date.now(); }
     broadcast({ type: 'nav', ev: 'tree-enter', kind: kind, depth: treeSwaps.length, tree: CubeNavigator.serialize(root), nav: cubeNavigator.snapshot(), file: __newTreeFile || '' });
@@ -4107,6 +4179,7 @@ function slot3dFeed(move) {
         const d = slot3dDigitU_D(a, b);
         if (pre === "L'L" && d === 6) { out.push({ ev: 'slot3d-toggle' }); return out; }
         if (pre === "R'R" && d === 7) { out.push({ ev: 'bind' }); return out; }
+        if (pre === "R'R" && d === 9) { out.push({ ev: 'toggle-panel' }); return out; }   // 🔽 展开/收起底部按钮面板
         if (pre === "R'R" && d >= 1 && d <= 6) { out.push({ ev: 'view', view: d - 1 }); return out; }
         if (pre === "RR'" && d === 1) { out.push({ ev: 'execute' }); return out; }
         if (pre === "RR'" && d === 2) { out.push({ ev: 'descend' }); return out; }
@@ -5372,6 +5445,7 @@ const server = http.createServer((req, res) => {
                 const wasActive = !!(treeSwaps.length && treeSwaps[treeSwaps.length - 1].slot === n);
                 try { fs.unlinkSync(bufferCachePath(n)); } catch (e) {}
                 setSlotMeta(n, null);
+                forgetSlotNav(n);
                 let nav = cubeNavigator ? cubeNavigator.snapshot() : null;
                 if (wasActive) { const o = switchToSlot(n); nav = o.nav; }   // 当前槽 → 立刻变成空缓冲区视图
                 res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
@@ -9093,6 +9167,7 @@ const server = http.createServer((req, res) => {
                     res.writeHead(200, { 'Content-Type':'application/json; charset=utf-8','Access-Control-Allow-Origin':'*'});
                     res.end(JSON.stringify({ ok:true, event:'select', nav: navSel, face, block, cursor: navCursorPath() }));
                     broadcast({ type:'nav', ev:'select', nav: navSel, face, block });
+                    try { captureSlotNav(activeBufferSlot()); } catch (e2) {}   // 🧩 记住该槽当前位置 (跨重启)
                     return;
                 }
                 // 命令: 默认 execute (两态块优先触发 action); mode='descend' 时强制下钻 (R R' + 数字2=U U')
@@ -9169,6 +9244,7 @@ const server = http.createServer((req, res) => {
                 res.writeHead(200, { 'Content-Type':'application/json; charset=utf-8','Access-Control-Allow-Origin':'*'});
                 res.end(JSON.stringify({ ok:true, event:r.event, nav, executed, action:execAction, face, block }));
                 broadcast({ type:'nav', ev:r.event, nav, executed, action:execAction, face, block, mode: r.mode || null });
+                try { captureSlotNav(activeBufferSlot()); } catch (e2) {}   // 🧩 记住该槽当前位置 (跨重启)
             } catch (e) {
                 res.writeHead(500, { 'Content-Type':'application/json; charset=utf-8','Access-Control-Allow-Origin':'*'});
                 res.end(JSON.stringify({ error: e.message }));
@@ -9639,6 +9715,11 @@ const server = http.createServer((req, res) => {
                     if (e.ev === 'view') {
                         broadcast({ type: 'nav', ev: 'view', view: e.view, slot3d: true });
                         lastEv = 'view'; lastResp = { ok: true, event: 'view', view: e.view, slot3d: true };
+                        continue;
+                    }
+                    if (e.ev === 'toggle-panel') {
+                        broadcast({ type: 'nav', ev: 'toggle-panel', slot3d: true });
+                        lastEv = 'toggle-panel'; lastResp = { ok: true, event: 'toggle-panel', slot3d: true };
                         continue;
                     }
                     if (e.ev === 'bind') {

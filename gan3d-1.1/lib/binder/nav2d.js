@@ -285,6 +285,11 @@
       if (typeof window.cubeFocusRelay === 'function') window.cubeFocusRelay();
       return;
     }
+    // 🔽 R'R+9 → 展开/收起底部按钮面板 (与点 #cnb-toggle 等价)
+    if (msg && msg.ev === 'toggle-panel') {
+      if (typeof window.cnbTogglePanel === 'function') window.cnbTogglePanel();
+      return;
+    }
     if (msg && msg.ev === 'export-slot') {          // 📤 导出(手势 RR'+6 或底栏) 完成 → 刷新列表
       if (Array.isArray(msg.slots)) renderSlots(msg.slots); else loadSlots();
       loadFiles();
@@ -1026,13 +1031,17 @@
       let saved = false;
       try { saved = localStorage.getItem(KEY) === '1'; } catch (e) {}
       apply(saved);
-      btn.addEventListener('click', function (e) {
-        e.preventDefault(); e.stopPropagation();
+      const toggle = function () {
         const next = !nb.classList.contains('collapsed');
         apply(next);
         try { localStorage.setItem(KEY, next ? '1' : '0'); } catch (e) {}
         // 高度变了 → --cnb-h 由 ResizeObserver 自动重算, 无需再派发 resize (那会额外触发一次 setSize)
+      };
+      btn.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        toggle();
       });
+      window.cnbTogglePanel = toggle;   // 🔽 R'R+9 手势也走这里
       // Ctrl+Alt+B 同样可切换
       document.addEventListener('keydown', function (e) {
         if (e.ctrlKey && e.altKey && (e.key === 'b' || e.key === 'B')) { e.preventDefault(); btn.click(); }
