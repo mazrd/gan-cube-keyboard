@@ -678,6 +678,7 @@ function initCube() {
         var slot = slots[idx];
         if (!slot) { slot = { type: 'text', label: '' }; }  // 空格也贴满, 视觉一致
         var tex = slotTexture(slot, fkey);   // 🎨 传面: 方块底色用所在面的淡色
+        try { if (entry.mat.map && entry.mat.map !== tex && entry.mat.map.dispose) entry.mat.map.dispose(); } catch (e) {}   // ♻️ 旧贴图 dispose (防 WebGL 纹理堆积)
         entry.mat.map = tex;
         entry.mat.color.set(0xffffff);
         entry.mat.opacity = 0.95;
@@ -697,6 +698,7 @@ function initCube() {
       if (!grid) return;
       grid.forEach(function(entry) {
         if (entry && entry.applied) {
+          try { if (entry.mat.map && entry.mat.map.dispose) entry.mat.map.dispose(); } catch (e) {}   // ♻️ dispose 旧贴图
           entry.mat.map = null;
           entry.mat.color.setHex(entry.colorHex);
           entry.mat.opacity = entry.opacity;
@@ -770,7 +772,9 @@ function initCube() {
       grid.forEach(function(entry, idx) {
         if (!entry) return;
         var slot = slots[idx] || { type: 'empty', label: '' };
-        entry.mat.map = navSlotTexture(slot, fkey, idx + 1);
+        var _nv = navSlotTexture(slot, fkey, idx + 1);
+        try { if (entry.mat.map && entry.mat.map !== _nv && entry.mat.map.dispose) entry.mat.map.dispose(); } catch (e) {}   // ♻️ 旧贴图 dispose
+        entry.mat.map = _nv;
         entry.mat.color.set(0xffffff);
         entry.mat.opacity = 0.96;
         entry.mat.needsUpdate = true;
@@ -788,6 +792,7 @@ function initCube() {
       if (!grid) return;
       grid.forEach(function(entry) {
         if (entry && entry.applied) {
+          try { if (entry.mat.map && entry.mat.map.dispose) entry.mat.map.dispose(); } catch (e) {}   // ♻️ dispose 旧贴图
           entry.mat.map = null;
           entry.mat.color.setHex(entry.colorHex);
           entry.mat.opacity = entry.opacity;
@@ -1010,9 +1015,11 @@ function initCube() {
     });
   }
 
-  function wholeFaceTexture(slots, fkey) {
-    var c = document.createElement('canvas');
-    var S = 1024; c.width = S; c.height = S;   // 2 的幂: mipmap 在 WebGL1 下也能生效 (1080 非 2 的幂会被降级)
+  function wholeFaceTexture(slots, fkey, reuseTex) {
+    // ♻️ reuseTex: 复用已有贴图的 canvas 重绘 (原来每次都 new 1024² canvas + CanvasTexture, 每次刷新 6 张 = ~24MB 分配且从不 dispose → 内存堆积/GC 压力)
+    var c = (reuseTex && reuseTex.image && reuseTex.image.getContext) ? reuseTex.image : document.createElement('canvas');
+    var S = 1024;
+    if (c.width !== S || c.height !== S) { c.width = S; c.height = S; }   // 2 的幂: mipmap 在 WebGL1 下也能生效 (1080 非 2 的幂会被降级)
     var ctx = c.getContext('2d');
     var cell = S/3;
     var U = cell/120;
@@ -1103,6 +1110,7 @@ function initCube() {
         ctx.shadowBlur = 0;
       }
     }
+    if (reuseTex) { reuseTex.needsUpdate = true; return reuseTex; }
     var tex = new THREE.CanvasTexture(c);
     // 1080² 贴图缩到约 200px 显示: 开 mipmap + 各向异性才不闪不糊 (magFilter 仍线性, 放大不糊棱)
     tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
@@ -1112,14 +1120,34 @@ function initCube() {
     return tex;
   }
 
+  // ⚡ 贴图内容签名: 只取真正参与绘制的字段 (face/block 是选中位置标记, 由 _navSelGroup 单独高亮, 不参与整面贴图)
+  function wholeFaceSig(slots, fk) {
+    try {
+      var a = [];
+      for (var i = 0; i < 9; i++) {
+        var sl = slots[i] || {};
+        a.push([sl.type || '', sl.label || '', sl.action || '', sl.sub ? 1 : 0, sl.image || '', sl.dot || '', sl.__sel ? 1 : 0, (sl.__g !== undefined) ? 1 : 0, sl.__bnd ? 1 : 0]);
+      }
+      var sk = ''; try { sk = (skin() && skin().name) || ''; } catch (e) {}
+      return fk + '|' + sk + '|' + JSON.stringify(a);
+    } catch (e) { return 'x' + Math.random(); }
+  }
   function applyWholeFaceMap(slotsByFace) {
     if (!cubeGroup) return 0;
-
-    clearWholeFaceMap();
-    _wholeFaceTiles = {};
+    if (!_wholeFaceTiles) _wholeFaceTiles = {};
     var cnt = 0;
     ['U','D','F','B','R','L'].forEach(function(fk){
       var slots = slotsByFace[fk] || [];
+      var _sig = wholeFaceSig(slots, fk);
+      var old = _wholeFaceTiles[fk];
+      if (old && old.parent === cubeGroup && old.material && old.material.map) {
+        // ♻️ 复用同一张 canvas/贴图/网格: 只重绘 + needsUpdate (零新增分配; 原来每次 6×1024² = ~24MB 且不释放)
+        if (old.userData && old.userData.__sig === _sig) { cnt++; return; }   // ⚡ 内容没变 → 连重绘都省 (手势导航不触发重画)
+        wholeFaceTexture(slots, fk, old.material.map);
+        if (old.userData) old.userData.__sig = _sig;
+        cnt++;
+        return;
+      }
       var _sz = 3.0 - (skin().rim * 2);                 // 🎨 贴纸铺满整面 (皮肤 rim 决定棱上那条细缝)
       var geo = new THREE.PlaneGeometry(_sz, _sz);
       var tex = wholeFaceTexture(slots, fk);
@@ -1141,6 +1169,7 @@ function initCube() {
       var basis = new THREE.Matrix4().makeBasis(xb, yb, n);
       mesh.quaternion.setFromRotationMatrix(basis);
       mesh.renderOrder = 5;
+      mesh.userData.__sig = _sig;
       cubeGroup.add(mesh);
       _wholeFaceTiles[fk] = mesh;
       cnt++;
@@ -1151,7 +1180,14 @@ function initCube() {
   }
   function clearWholeFaceMap() {
     if (_wholeFaceTiles && cubeGroup){
-      Object.keys(_wholeFaceTiles).forEach(function(fk){ cubeGroup.remove(_wholeFaceTiles[fk]); });
+      Object.keys(_wholeFaceTiles).forEach(function(fk){
+        var m = _wholeFaceTiles[fk];
+        if (!m) return;
+        cubeGroup.remove(m);
+        // ♻️ 释放 GPU 资源 (原来只 remove 不 dispose → 贴图/几何泄漏)
+        try { if (m.geometry && m.geometry.dispose) m.geometry.dispose(); } catch (e) {}
+        try { if (m.material) { if (m.material.map && m.material.map.dispose) m.material.map.dispose(); if (m.material.dispose) m.material.dispose(); } } catch (e) {}
+      });
       _wholeFaceTiles = null;
     }
   }
@@ -1211,6 +1247,7 @@ function initCube() {
     if (!SKINS[name]) name = 'classic';
     _skinName = name;
     applySkinToScene();
+    try { clearWholeFaceMap(); } catch (e) {}   // 皮肤 rim 变了 → 旧 tile 的 PlaneGeometry 尺寸失效, 清掉重建
     // 重画六面 (贴纸配色/网格/文字都变了)
     try {
       if (window.nav2dInvalidate3DNode) window.nav2dInvalidate3DNode();
@@ -2496,6 +2533,12 @@ function refreshVocabFaceSprites() {
 }
 
 function connectCubeWS() {
+  // 🛡 防重连叠加: 已有连接 (CONNECTING=0 / OPEN=1) 就不再新建 —
+  //   原来 onclose 的 3s 定时器 + 看门狗 cube3dReconnectWS 可能同时触发, 各建一条 WS,
+  //   旧的那条没有关闭 → 服务端 WS 客户端越堆越多 (刚重启就 17 个), 同一事件被处理多次。
+  try {
+    if (cubeWs && cubeWs.readyState !== 2 && cubeWs.readyState !== 3) return;
+  } catch (e) {}
   cubeWs = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');   // 跟随访问地址 — 手机/远程可同步
   cubeWs.onopen = () => {
     setCubeInfo('');

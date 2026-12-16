@@ -4424,6 +4424,78 @@ function serveStatic(req, res) {
     return true;
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+// ⚡ 性能/内存: DSH 会话缓存 (模块级!)
+//   原来 `const _dshCache = new Map()` 写在请求处理函数里 → 每次请求都新建,
+//   缓存永远失效 → 每次 /api/dsh/sessions 都重读+解压 160 个会话文件 ≈ 0.6~1s,
+//   把事件循环阻塞住 → 魔方手势响应变慢 (LOOP-LAG 1996ms 就是它)。
+//   → 缓存提到模块级 + 上限(防堆积) + 扫描结果 TTL 4s。
+// ══════════════════════════════════════════════════════════════════════════
+const __dshMetaCache = new Map();              // zstdFile@mtimeMs:size → {title, cwd} (上限 800)
+let __dshScanCache = { t: 0, folders: null };  // scanDshSessions 结果 (TTL 4s)
+const __dshCountCache = new Map();             // sid → {key, n} 消息数 (worker 后台算, 不阻塞主线程)
+const __dshCountPending = new Map();           // worker 请求 id → {sid, key}
+let __dshCountSeq = 0;
+let __dshCountWorker = null;
+function __dshGetCountWorker() {
+    if (__dshCountWorker) return __dshCountWorker;
+    try {
+        const { Worker } = require('worker_threads');
+        const wk = new Worker(path.join(__dirname, 'tools', 'dsh-msg-count-worker.cjs'));
+        wk.unref();
+        wk.on('message', function (m) {
+            try {
+                if (!m || !m.id) return;
+                const p = __dshCountPending.get(m.id);
+                __dshCountPending.delete(m.id);
+                if (!p) return;
+                if (typeof m.count === 'number') {
+                    __dshCountCache.set(p.sid, { key: p.key, n: m.count });
+                    if (__dshCountCache.size > 60) { try { __dshCountCache.delete(__dshCountCache.keys().next().value); } catch (e) {} }
+                }
+            } catch (e) {}
+        });
+        wk.on('error', function () { try { wk.terminate(); } catch (e) {} __dshCountWorker = null; });
+        wk.on('exit', function () { __dshCountWorker = null; });
+        __dshCountWorker = wk;
+    } catch (e) { __dshCountWorker = null; }
+    return __dshCountWorker;
+}
+// 找 session-<sid> 对应的 zstd 文件 (独立函数, 不依赖请求作用域)
+function __dshFindZstdBySid(sid) {
+    try {
+        const sdir = path.join(platform.homeDir(), '.dsh', 'sessions');
+        for (const d of fs.readdirSync(sdir)) {
+            const sp = path.join(sdir, d, sid);
+            let files; try { files = fs.readdirSync(sp); } catch (e) { continue; }
+            for (const f of files) if (/^session(\.v\d+)?\.jsonl\.zstd$/i.test(f)) return path.join(sp, f);
+        }
+    } catch (e) {}
+    return null;
+}
+// 消息数: 命中缓存返回 n; 未命中/文件变了 → 交给 worker 后台算 (不阻塞主线程)
+function __dshMsgCount(sid) {
+    try {
+        const zf = __dshFindZstdBySid(sid);
+        if (!zf) return { n: null };
+        let key = zf;
+        try { const st = fs.statSync(zf); key = zf + '@' + Math.round(st.mtimeMs) + ':' + st.size; } catch (e) {}
+        const c = __dshCountCache.get(sid);
+        if (c && c.key === key) return { n: c.n };
+        let busy = false;
+        __dshCountPending.forEach(function (v) { if (v.sid === sid && v.key === key) busy = true; });
+        if (!busy) {
+            const w = __dshGetCountWorker();
+            if (w) {
+                const id = ++__dshCountSeq;
+                __dshCountPending.set(id, { sid: sid, key: key });
+                try { w.postMessage({ id: id, file: zf }); } catch (e) { __dshCountPending.delete(id); }
+            }
+        }
+        return { n: c ? c.n : null };
+    } catch (e) { return { n: null }; }
+}
+
 const server = http.createServer((req, res) => {
 
     // 🎛 弹窗动作去重: 多页面/多客户端同时确认时, 同一 dialogId 只真正执行一次
@@ -5780,7 +5852,7 @@ const server = http.createServer((req, res) => {
     }
 
     // ── dsh (DeepSeek Harness) 后端: 会话扫描 + 每会话独立 API (ask/summary/export) ──
-    const _dshCache = new Map();        // zstd文件@分钟 → {title, cwd}
+    // ⚡ _dshCache 已上移到模块级 __dshMetaCache (原来每次请求新建 → 缓存永远失效)
     const DSH_PROVIDER = {              // 与 dsh harness 同源模型 (settings.yaml: zaicodingplan)
         baseURL: 'https://open.bigmodel.cn/api/coding/paas/v4',
         model: 'glm-5.3-flash',
@@ -5839,8 +5911,11 @@ const server = http.createServer((req, res) => {
             { timeout: 20000, maxBuffer: Math.min(maxBytes * 2, 128 * 1024 * 1024) }).toString('utf8');
     }
     function dshSessionMeta(zstdFile, mtimeMs) {
-        const ck = zstdFile + '@' + Math.floor(mtimeMs / 60000);
-        if (_dshCache.has(ck)) return _dshCache.get(ck);
+        // ⚡ 键用 zstd 文件自身 mtime+size (会话目录 mtime 在文件追加时不变 → 旧键永不更新)
+        let _fst = null;
+        try { _fst = fs.statSync(zstdFile); } catch (e) {}
+        const ck = zstdFile + '@' + (_fst ? (Math.round(_fst.mtimeMs) + ':' + _fst.size) : String(mtimeMs || 0));
+        if (__dshMetaCache.has(ck)) return __dshMetaCache.get(ck);
         let title = '', cwd = '';
         try {
             const out = dshZstdRead(zstdFile, 1024 * 1024);   // 前 1MB 足够拿 title / cwd / 首条消息
@@ -5863,7 +5938,8 @@ const server = http.createServer((req, res) => {
             }
         } catch (e) {}
         const meta = { title, cwd };
-        _dshCache.set(ck, meta);
+        __dshMetaCache.set(ck, meta);
+        if (__dshMetaCache.size > 800) { try { __dshMetaCache.delete(__dshMetaCache.keys().next().value); } catch (e) {} }
         return meta;
     }
     // ── dsh web 真会话集成: POST /api/<method> (typert RPC, 本机回环免信任门槛) ──
@@ -6313,6 +6389,11 @@ const server = http.createServer((req, res) => {
     };
 
     function scanDshSessions() {
+        // ⚡ 4s 内复用上次扫描结果 (原来每次请求全量 stat+解压, 阻塞事件循环 ~1s)
+        {
+            const _nowS = Date.now();
+            if (__dshScanCache.folders && (_nowS - __dshScanCache.t) < 4000) return __dshScanCache.folders;
+        }
         const sdir = path.join(platform.homeDir(), '.dsh', 'sessions');
         const folders = [];
         if (!fs.existsSync(sdir)) return folders;
@@ -6346,6 +6427,7 @@ const server = http.createServer((req, res) => {
             folders.push({ key: d, name: disp, sessions });
         }
         folders.sort((a, b) => a.name.localeCompare(b.name));
+        __dshScanCache = { t: Date.now(), folders: folders };
         return folders;
     }
     // 挂载: 块 action='/api/dsh' → 子体 = 📁文件夹 → 会话块(action=会话API) → 命令方块(也是API)
@@ -7226,6 +7308,7 @@ const server = http.createServer((req, res) => {
         try {
             const out = dshZstdRead(zf, 64 * 1024 * 1024);
             for (const line of out.split('\n')) {
+                if (line.indexOf('"user/message"') < 0 && line.indexOf('"assistant/message"') < 0) continue;   // ⚡ 跳过非消息行, 少 parse 大量 JSON
                 try {
                     const o = JSON.parse(line);
                     if (o.type === 'user/message' && o.data && o.data.role === 'user') {
@@ -7727,6 +7810,14 @@ const server = http.createServer((req, res) => {
                 const weekOfYear = (d) => Math.floor((dayOfYear(d) + new Date(d.getFullYear(), 0, 1).getDay() - 1) / 7) + 1;
                 const ans = (title, text) => ({ ok: true, title: title, answer: String(text).slice(0, 380) });
                 const relFromRoot = (p) => { try { const r = path.relative(__dirname, p); return r && !r.startsWith('..') ? r : String(p); } catch (e) { return String(p); } };
+                if (op === 'mem') {
+                    const mu = process.memoryUsage();
+                    const mb = (x) => (x / 1048576).toFixed(1);
+                    let wsN = 0; try { wsN = wss.clients.size; } catch (e) {}
+                    let selMemN = 0; try { selMemN = Object.keys((cubeNavigator && cubeNavigator.selMem) ? (cubeNavigator.selMem() || {}) : {}).length; } catch (e) {}
+                    let lagMax = 0; try { for (const l of (global.__loopLags || [])) if (l && l.lag > lagMax) lagMax = l.lag; } catch (e) {}
+                    return jinfo(ans('🧠 内存', 'rss ' + mb(mu.rss) + 'MB · heap ' + mb(mu.heapUsed) + '/' + mb(mu.heapTotal) + 'MB · ext ' + mb(mu.external) + 'MB · WS ' + wsN + ' · 元数据缓存 ' + __dshMetaCache.size + ' · 消息数缓存 ' + __dshCountCache.size + ' · selMem ' + selMemN + ' · 最大lag ' + lagMax + 'ms'));
+                }
 
                 if (op === 'time') {
                     return jinfo(ans('🕐 当前时间', fmtT(now) + ' ' + DOW[now.getDay()] + ' · 今年第 ' + dayOfYear(now) + ' 天 / 第 ' + weekOfYear(now) + ' 周'));
@@ -7751,7 +7842,8 @@ const server = http.createServer((req, res) => {
                     if (!sid) return jinfo(ans('💬 当前会话', '没有可读取的 DSH 会话'));
                     const sess = dshFindSession(sid) || {};
                     let nmsg = '';
-                    try { const ms = dshTranscript(sid); if (ms) nmsg = ' · 消息 ' + ms.length + ' 条'; } catch (e) {}
+                    // ⚡ 不再同步解压整个会话 (101MB 的会话 ≈ 0.4s 阻塞): 用缓存值, 未命中交给 worker 后台算 (下次查询显示)
+                    try { const mc = __dshMsgCount(sid); if (mc && mc.n != null) nmsg = ' · 消息 ' + mc.n + ' 条'; } catch (e) {}
                     const title = sess.title || ('会话 ' + String(sid).slice(8, 16));
                     const when = sess.created ? (' · 修改 ' + fmtT(new Date(sess.created)).slice(5, 16)) : '';
                     const folder = sess.folder ? (' · 项目 ' + String(sess.folder).slice(0, 20)) : '';
@@ -7832,7 +7924,7 @@ const server = http.createServer((req, res) => {
                     return jinfo(ans('🌳 树文件', files.length + ' 个文件 · 共 ' + blocks + ' 块 · 最大: ' + top));
                 }
                 if (op === 'help') {
-                    return jinfo(ans('❓ 说明', '常用信息: 执行方块即查一次, 结果显示为提示条; 长答案点提示条可打开分页阅读。源文件 exports/dsh-info.json · 路由 /api/info/*'));
+                    return jinfo(ans('❓ 说明', '常用信息: 执行方块即查一次, 结果显示为提示条; 长答案点提示条可打开分页阅读。源文件 exports/dsh-info.json · 路由 /api/info/* · 内存诊断 /api/info/mem (rss/heap/WS/缓存)'));
                 }
                 return jinfo({ ok: false, error: '未知信息项: ' + op });
             } catch (e) {

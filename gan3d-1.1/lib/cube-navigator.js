@@ -367,6 +367,12 @@
           if (rec.trail.length > 24) rec.trail.shift();
         }
         state.selMem[k] = rec;
+        // 🧹 防堆积: key=(树|层) 只增不减 (每进过一层留一条) → 超过 400 条淘汰最久未用的
+        var _ks = Object.keys(state.selMem);
+        if (_ks.length > 400) {
+          _ks.sort(function (a, b) { return ((state.selMem[a] && state.selMem[a].ts) || 0) - ((state.selMem[b] && state.selMem[b].ts) || 0); });
+          for (var _ri = 0; _ri < _ks.length - 400; _ri++) delete state.selMem[_ks[_ri]];
+        }
       } catch (e) {}
     }
     function restoreSel() {
