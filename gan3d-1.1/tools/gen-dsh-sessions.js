@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
- * gen-dsh-sessions.js — 生成「DSH 会话」魔方树文件 (exports/dsh-sessions.json)
+ * gen-dsh-sessions.js — 生成「DSH 会话」魔方树文件
  *
- *   node tools/gen-dsh-sessions.js            # 从 http://127.0.0.1:8765/api/dsh/sessions 拉取后生成
- *   node tools/gen-dsh-sessions.js --offline # 直接读 ~/.dsh/sessions 文件系统 (不用服务)
+ *   node tools/gen-dsh-sessions.js             # 全部会话 (分组) → exports/dsh-sessions.json
+ *   node tools/gen-dsh-sessions.js --recent    # 只放最近 20 个会话 (扁平) → exports/dsh-recent.json
+ *   node tools/gen-dsh-sessions.js --recent 12 # 自定义数量 (1..54)
+ *   node tools/gen-dsh-sessions.js --offline   # 直接读 ~/.dsh/sessions 文件系统 (不用服务, 可与 --recent 合用)
  *
  * 结构:
  *   根: 每个「项目分组」= 一个 📁 文件夹方块; 组内: 一个会话 = 一个方块
@@ -21,6 +23,11 @@ const os = require('os');
 const zlib = require('zlib');
 
 const OUT = path.join(__dirname, '..', 'exports', 'dsh-sessions.json');
+const OUT_RECENT = path.join(__dirname, '..', 'exports', 'dsh-recent.json');
+const ARGS = process.argv.slice(2);
+const RECENT_I = ARGS.indexOf('--recent');
+const RECENT_MODE = RECENT_I >= 0;
+const RECENT_N = RECENT_MODE ? Math.max(1, Math.min(54, parseInt(ARGS[RECENT_I + 1], 10) || 20)) : 0;
 const BASE = process.env.GAN3D_BASE || 'http://127.0.0.1:8765';
 const FACES = ['U', 'D', 'F', 'B', 'R', 'L'];
 const SESS_ROOT = path.join(os.homedir(), '.dsh', 'sessions');
@@ -151,6 +158,31 @@ function emptyFaces() { return { U: [], D: [], F: [], B: [], R: [], L: [] }; }
   const sessions = await fetchSessions();
   if (!sessions.length) { console.error('没有会话可生成'); process.exit(1); }
 
+  const mkSessionBlock = (s) => ({
+    type: 'action',
+    label: s.label || s.title || ('会话 ' + String(s.id).slice(8, 16)),
+    action: '/api/dsh/switch?id=' + s.id,
+  });
+
+  // ── 最近会话模式: 扁平 (不分组), 按最近活动时间 (created = 会话目录 mtime) 倒序取前 N 个 ──
+  if (RECENT_MODE) {
+    const sorted = sessions.slice().sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, RECENT_N);
+    const faces = emptyFaces();
+    placeBlocks(faces, sorted.map(mkSessionBlock));
+    const tree = {
+      file: 'exports/dsh-recent.json',
+      tree: { meta: { label: '🕘 最近会话 (' + sorted.length + ')', kind: 'root' }, faces },
+      ts: Date.now(),
+    };
+    fs.writeFileSync(OUT_RECENT, JSON.stringify(tree, null, 2), 'utf8');
+    console.log('生成 ' + OUT_RECENT);
+    console.log('  最近 ' + sorted.length + ' 个会话 (按最近活动倒序, 共 ' + sessions.length + ' 个)');
+    sorted.slice(0, 8).forEach(function (s, i) {
+      console.log('   ' + (i + 1) + '. ' + new Date(s.created || 0).toLocaleString() + '  ' + s.label);
+    });
+    return;
+  }
+
   // 按项目名合并 (同一显示名的多个目录合成一组)
   const groups = new Map();
   for (const s of sessions) {
@@ -170,12 +202,6 @@ function emptyFaces() { return { U: [], D: [], F: [], B: [], R: [], L: [] }; }
 
   const rootFaces = emptyFaces();
   const rootBlocks = [];
-
-  const mkSessionBlock = (s) => ({
-    type: 'action',
-    label: s.label || s.title || ('会话 ' + String(s.id).slice(8, 16)),
-    action: '/api/dsh/switch?id=' + s.id,
-  });
 
   for (const g of multi) {
     const faces = emptyFaces();
