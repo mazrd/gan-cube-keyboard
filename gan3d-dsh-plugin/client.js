@@ -1,10 +1,11 @@
 /**
  * @local/gan-cube-keyboard — Client 半区
  * =====================================
- * 右侧边栏「魔方键盘」标签页 (keepMounted: 折叠/切会话不丢 3D 页面状态):
- *   ① ctx.sidebarRightTabs 注册页面型 tab 类型 (kind = gan-cube, 带指南入口+图标)
- *   ② sidebar.right.pane.tab 挂 body: 状态条 (轮询 /status + /ble-status) + iframe 控制页
- *   ③ 服务离线→在线跳变时自动重载 iframe (修复冷启动竞态: Host 拉起服务晚于面板挂载)
+ * 🪟 屏幕中央半透明浮窗 (不再占 DSH 右侧边栏):
+ *   ① ctx.slots 「shell.overlay」挂全屏浮层: 中央面板 (半透明) + iframe 控制页, 默认隐藏 (首次显示才建 iframe)
+ *   ② 魔方手势 UU'+1 → 服务端广播 nav ev='toggle-overlay' → 本客户端 WS 收到后 显示/隐藏 浮层
+ *   ③ 会话切换不再 openTab; 仍把当前 sessionId 上报 /api/dsh/current (常用信息「当前会话」用)
+ *   ④ 焦点交还 (postMessage release-focus) 保持原样
  */
 window.__ModuleLoader__.load({
   id: '@local/gan-cube-keyboard',
@@ -22,31 +23,13 @@ window.__ModuleLoader__.load({
     const DICT = {
       zh: {
         title: '魔方键盘',
-        guideTitle: '魔方键盘',
-        guideDesc: '在侧边栏打开 GAN 魔方控制页 (3D 魔方 + 手势绑定)',
-        probing: '探测中…',
-        offline: '服务未启动',
-        online: '服务在线',
-        bleOff: 'BLE 未启用',
-        connected: '已连接',
-        disconnected: '未连接',
         reload: '刷新页面',
-        openTab: '在浏览器打开',
-        hint: '服务未运行: 稍候自动拉起 (首次可达 20s); 仍失败请运行项目里的 启动魔方键盘.bat',
+        hide: '隐藏 (手势 UU\'1)',
       },
       en: {
         title: 'Cube keyboard',
-        guideTitle: 'Cube keyboard',
-        guideDesc: 'Open the GAN cube control page (3D cube + gesture binder) in the sidebar',
-        probing: 'Probing…',
-        offline: 'Server offline',
-        online: 'Server online',
-        bleOff: 'BLE disabled',
-        connected: 'connected',
-        disconnected: 'offline',
         reload: 'Reload page',
-        openTab: 'Open in browser',
-        hint: 'Server not running: it starts automatically (up to 20s); if it stays down, run the project launcher script',
+        hide: 'Hide (gesture UU\'1)',
       },
     };
 
@@ -90,118 +73,110 @@ window.__ModuleLoader__.load({
       return h('i', { style: { display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: color, marginRight: 6, flexShrink: 0 } });
     }
 
-    /** 状态条 + iframe 控制页 */
-    function CubePanel() {
-      // status: null=探测中 false=离线 object=在线; ble: null=未知 object=/ble-status
-      const [status, setStatus] = useState(null);
-      const [ble, setBle] = useState(null);
+    /** 浮窗开关状态 (屏幕中央, 半透明) — 由魔方手势 UU'+1 经服务端 WS nav ev='toggle-overlay' 切换 */
+    const OV = {
+      visible: false,
+      subs: new Set(),
+      set(v) {
+        const nv = !!v;
+        if (OV.visible === nv) return;
+        OV.visible = nv;
+        OV.subs.forEach((fn) => { try { fn(nv); } catch (e) {} });
+      },
+      toggle() { OV.set(!OV.visible); },
+      subscribe(fn) {
+        OV.subs.add(fn);
+        try { fn(OV.visible); } catch (e) {}
+        return () => { try { OV.subs.delete(fn); } catch (e) {} };
+      },
+    };
+    try { window.__ganCubeOverlay = OV; } catch (e) {}   // 调试: window.__ganCubeOverlay.toggle()
+
+    /** 🪟 屏幕中央半透明浮窗 (手势 UU'+1 显示/隐藏); 隐藏时 display:none → iframe 暂停渲染, 省 CPU/内存 */
+    function CubeOverlay() {
+      const [visible, setVisible] = useState(OV.visible);
+      const [render, setRender] = useState(OV.visible);
+      const [booted, setBooted] = useState(false);
       const [nonce, setNonce] = useState(0);
-      const prevOnline = useRef(undefined);
+
+      useEffect(() => OV.subscribe(setVisible), []);
 
       useEffect(() => {
-        let alive = true;
-        const poll = async () => {
-          try {
-            const r = await fetch(BASE + '/status', { cache: 'no-store' });
-            const d = await r.json();
-            if (!alive) return;
-            setStatus(d);
-            try {
-              const rb = await fetch(BASE + '/ble-status', { cache: 'no-store' });
-              setBle(await rb.json());
-            } catch (e) { setBle(null); }
-          } catch (e) {
-            if (alive) { setStatus(false); setBle(null); }
-          }
-        };
-        poll();
-        const tm = setInterval(poll, 5000);   // 5s (拉长: /ble-status 会触发服务端进程探测)
-        return () => { alive = false; clearInterval(tm); };
-      }, []);
+        if (visible) {
+          setBooted(true);
+          setRender(true);
+          return;
+        }
+        const t = setTimeout(() => setRender(false), 180);   // 淡出结束后再 display:none (iframe 停止 rAF)
+        return () => clearTimeout(t);
+      }, [visible]);
 
-      // 冷启动竞态修复: 离线→在线跳变时自动重载 iframe (服务刚被 Host 拉起)
-      useEffect(() => {
-        const online = !!(status && status.ok);
-        if (online && prevOnline.current === false) setNonce(n => n + 1);
-        prevOnline.current = online;
-      }, [status]);
+      if (!booted && !visible) return null;   // 从未显示过 → 完全不渲染 (不加载 iframe)
 
-      const online = !!(status && status.ok);
-      const bleState = !ble ? 'unknown' : (!ble.ganbleRunning ? 'off' : (ble.cubeConnected ? 'on' : 'bad'));
-      const cubeName = (ble && ble.cubeName) || '';
       const t = T;
-
-      const bar = {
-        display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-        padding: '6px 10px', fontSize: 12,
-        borderBottom: '1px solid rgba(128,128,140,.25)',
-        color: 'var(--dsw-alias-text-secondary, inherit)',
-        fontFamily: 'var(--dsw-alias-font-mono, monospace)',
-      };
       const btn = {
-        background: 'transparent', border: '1px solid rgba(128,128,140,.35)',
-        borderRadius: 5, color: 'inherit', fontSize: 11, padding: '2px 8px',
+        background: 'transparent', border: '1px solid rgba(140,170,255,.35)',
+        borderRadius: 5, color: 'inherit', fontSize: 11, padding: '1px 8px',
         cursor: 'pointer', lineHeight: '18px',
       };
-      const frame = { flex: 1, width: '100%', border: 'none', background: '#14142a', display: online ? 'block' : 'none' };
-      const offlineBox = {
-        flex: 1, display: online ? 'none' : 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center', gap: 10,
-        color: 'var(--dsw-alias-text-secondary, #889)', fontSize: 13, padding: 20, textAlign: 'center',
-      };
-
-      const srvLabel = status == null ? t('probing') : (online ? t('online') + ' · 8765' : t('offline'));
-      const srvDot = status == null ? Dot('muted') : Dot(online ? 'ok' : 'bad');
-      let bleDot, bleLabel;
-      if (bleState === 'on') { bleDot = Dot('ok'); bleLabel = (cubeName.slice(0, 14) || 'cube'); }
-      else if (bleState === 'bad') { bleDot = Dot('bad'); bleLabel = t('disconnected'); }
-      else if (bleState === 'off') { bleDot = Dot('muted'); bleLabel = t('bleOff'); }
-      else { bleDot = null; bleLabel = ''; }
-
-      return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 } },
-        h('div', { style: bar },
-          h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, srvDot, srvLabel),
-          bleDot ? h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, bleDot, bleLabel) : null,
-          h('span', { style: { marginLeft: 'auto', display: 'inline-flex', gap: 6 } },
-            h('button', { style: btn, onClick: () => setNonce(n => n + 1), title: t('reload'), 'aria-label': t('reload') }, '⟳'),
-            h('button', { style: btn, onClick: () => { try { window.open(PAGE, '_blank'); } catch (e) {} }, title: t('openTab'), 'aria-label': t('openTab') }, '↗'),
-          ),
+      return h('div', {
+        id: 'gan-cube-overlay-root',
+        'data-open': visible ? '1' : '0',
+        style: {
+          position: 'fixed', inset: 0, display: render ? 'flex' : 'none',
+          alignItems: 'center', justifyContent: 'center',
+          pointerEvents: 'none', opacity: visible ? 1 : 0, transition: 'opacity .16s ease',
+        },
+      }, h('div', {
+        id: 'gan-cube-overlay-panel',
+        style: {
+          pointerEvents: 'auto',
+          width: 'min(760px, 92vw)', height: 'min(780px, 88vh)',
+          display: 'flex', flexDirection: 'column',
+          borderRadius: 16, overflow: 'hidden',
+          background: 'rgba(10, 14, 26, .55)',
+          border: '1px solid rgba(140, 170, 255, .30)',
+          boxShadow: '0 24px 90px rgba(0, 0, 0, .55)',
+          backdropFilter: 'blur(10px)',
+          opacity: 0.88,   // 半透明
+        },
+      },
+        h('div', {
+          style: {
+            display: 'flex', alignItems: 'center', gap: 8, padding: '3px 10px',
+            fontSize: 12, color: 'rgba(210,225,255,.85)',
+            background: 'rgba(20,26,44,.55)', borderBottom: '1px solid rgba(140,170,255,.18)',
+            fontFamily: 'var(--dsw-alias-font-mono, ui-monospace, monospace)', userSelect: 'none',
+          },
+        },
+          h('span', null, '🧊 魔方键盘'),
+          h('span', { style: { opacity: .55, fontSize: 11 } }, "手势 UU'+1 显示/隐藏"),
+          h('span', { style: { flex: 1 } }),
+          h('button', { style: btn, title: t('reload'), 'aria-label': t('reload'), onClick: () => setNonce(n => n + 1) }, '⟳'),
+          h('button', { style: btn, title: t('hide'), 'aria-label': t('hide'), onClick: () => OV.set(false) }, '✕'),
         ),
-        h('iframe', { key: 'f' + nonce, src: PAGE + (nonce ? '?r=' + nonce : ''), style: frame, title: 'GAN cube keyboard' }),
-        h('div', { style: offlineBox },
-          h('div', null, '🧊'),
-          h('div', null, t('hint')),
-        ),
-      );
+        h('iframe', {
+          key: 'ov' + nonce,
+          src: PAGE + (nonce ? '?r=' + nonce : ''),
+          title: 'GAN cube keyboard',
+          style: { flex: 1, width: '100%', minHeight: 0, border: 'none', background: 'transparent', display: 'block' },
+        }),
+      ));
     }
 
     let T = (k) => k;   // apply 时替换为真正的翻译函数
 
     return {
-      inject: ['slots', 'sidebarRightTabs', 'sidebarRight', 'locale'],
+      inject: ['slots', 'sidebarRight', 'locale'],
       apply(ctx) {
         T = makeT(ctx);
 
-        // ① 页面型 tab 类型 + 指南入口; keepMounted: 折叠/切会话保留 3D 页面状态
-        ctx.effect(() => ctx.sidebarRightTabs.register({
-          id: ID,
-          kind: KIND,
-          keepMounted: true,
-          title: () => T('title'),
-          guide: [{
-            id: 'cube-keyboard',
-            order: 40,
-            title: () => T('guideTitle'),
-            description: () => T('guideDesc'),
-            icon: CubeGlyph,
-          }],
-        }), 'gan-cube: tab type');
-
-        // ② body: 挂到 keyed 席位 (key = definition.id)
-        ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
-          { name: 'sidebar.right.pane.tab', key: ID },
-          CubePanel,
-        )), 'gan-cube: tab body');
+        // ① 不再注册侧边栏 tab / 不再 openTab — 改成 shell.overlay 全屏浮层里的中央半透明面板
+        //    (shell.overlay 是框架级浮层, 点击穿透; 面板自己 opt-in pointer-events)
+        ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register(
+          { name: 'shell.overlay', id: 'gan-cube-overlay', order: 100, label: () => T('title') },
+          CubeOverlay,
+        )), 'gan-cube: overlay slot');
 
         // ③ 🎯 焦点交还: 魔方页点完(非编辑区域)会把焦点还给对话框
         //     iframe 与本页跨源 → 只能靠 postMessage; 这里记住「进 iframe 之前」那个输入框再还原,
@@ -337,6 +312,7 @@ window.__ModuleLoader__.load({
                 const m = JSON.parse(ev.data);
                 if (m && m.type === 'dsh-cycle') cycle(m.dir === 'prev' ? 'prev' : 'next');
                 else if (m && m.type === 'dsh-open' && typeof m.id === 'string' && /^session-/.test(m.id)) openById(m.id);
+                else if (m && m.type === 'nav' && m.ev === 'toggle-overlay') OV.toggle();   // 🪟 手势 UU'+1 → 显示/隐藏浮窗
               } catch (e) {}
             };
             socket.onclose = () => { if (!closing) retryTimer = setTimeout(connect, 5000); };
@@ -350,10 +326,9 @@ window.__ModuleLoader__.load({
           };
         }, 'gan-cube: session cycle');
 
-        // ④b 🎯 切换会话后默认展开本页: DSH 右侧栏布局按【会话】独立存 localStorage
-        //     (`dsh.sidebar-right.v1.<sessionId>`)。切换到的新会话往往是「收起 / 没有本页 tab」的空停靠面
-        //     → 监听「屏幕上的会话」(ctx.sidebarRight.mounted) 变化, 切到新会话就 openTab(KIND)
-        //     (openTab 会自动展开该列并显示/新建本页; 该会话 store 未就绪时会抛错 → 重试)
+        // ④b 📍 当前会话上报 (常用信息里的「当前会话」读它) — 浮窗版不再碰侧边栏:
+        //     只监听「屏幕上的会话」ctx.sidebarRight.mounted 变化来记下 sessionId 并 POST /api/dsh/current,
+        //     不调用 openTab / toggleExpanded (侧边栏彻底不显示魔方键盘)
         ctx.effect(() => {
           let last = undefined;
           let lastReport = 0;
@@ -361,10 +336,6 @@ window.__ModuleLoader__.load({
           let polling = 0;
           let mounted = null;
           try { mounted = ctx.sidebarRight && ctx.sidebarRight.mounted; } catch (e) {}
-          const ensureOpen = (tries) => {
-            try { ctx.sidebarRight.openTab(KIND); return; }
-            catch (e) { if (tries > 0) timers.push(setTimeout(() => ensureOpen(tries - 1), 250)); }
-          };
           // 📍 把「当前会话」上报给魔方服务 (常用信息文件里的「当前会话」读它)
           const report = (sid) => {
             try {
@@ -374,6 +345,21 @@ window.__ModuleLoader__.load({
               }).catch(() => {});
             } catch (e) {}
           };
+          // 🧹 旧版遗留清理: 以前自动把「魔方键盘」tab 写进了各会话的侧边栏布局 (localStorage 持久化) →
+          //    新版不再注册这个 tab 类型; 这里把旧 tab 从布局里关掉, 免得侧边栏残留失效 tab / 空面板
+          const cleanupOldTab = (sid) => {
+            try {
+              const sr = ctx.sidebarRight;
+              if (!sr || !sid) return;
+              const tabs = (typeof sr.tabsIn === 'function') ? sr.tabsIn(sid) : null;
+              if (Array.isArray(tabs)) {
+                for (const tb of tabs) {
+                  if (!tb || tb.kind !== KIND) continue;
+                  try { if (typeof sr.closeIn === 'function') sr.closeIn(sid, tb.id); else sr.close(tb.id); } catch (e) {}
+                }
+              }
+            } catch (e) {}
+          };
           const check = () => {
             let sid;
             try { sid = mounted && typeof mounted.getSnapshot === 'function' ? mounted.getSnapshot() : undefined; } catch (e) {}
@@ -381,7 +367,7 @@ window.__ModuleLoader__.load({
             if (sid !== last) {
               last = sid;
               lastReport = Date.now();
-              ensureOpen(12);   // 最多重试 ~3s (等该会话的席位/store 创建)
+              cleanupOldTab(sid);
               report(sid);
             } else if (Date.now() - lastReport > 30000) {
               lastReport = Date.now();
@@ -398,8 +384,7 @@ window.__ModuleLoader__.load({
           };
         }, 'gan-cube: expand on session switch');
 
-        // (④ 的 1.2/5/15/40s 定时自动打开已由 ④b 取代: 初始 / 切会话 / 失败重试 都走 ④b,
-        //   免得旧定时器在切换后额外重复 openTab 闪一下)
+        // (侧边栏自动打开逻辑已全部移除 — 现在只有手势控制的屏幕中央浮窗)
       },
     };
   },

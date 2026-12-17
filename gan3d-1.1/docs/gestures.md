@@ -643,7 +643,7 @@
 ```
 常用网址  (根)
 └─ U 面
-   ├─ 🏠 Redmine     → !url:https://example.com/
+   ├─ 🏠 Redmine     → !url:https://redmine.lztek.cn/my/page
    ├─ 🎵 网易云       → !url:https://music.163.com/#/artist?id=6467
    └─ 📺 bilibili     → !url:https://www.bilibili.com/
 ```

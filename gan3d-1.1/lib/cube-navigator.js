@@ -684,7 +684,10 @@
           if (state.tokBuf.length >= 2) {
             var jd = cmdDigit(state.tokBuf[0], state.tokBuf[1]);
             state.tokBuf = []; state.awaitJump = false; state.partialStart = null;
-            if (jd <= 2) { r.event = 'invalid'; r.snapshot = snapshot(); return r; }   // 数字1/2 保留
+            // 🪟 数字2 = 显示/隐藏 魔方键盘浮窗 (屏幕中央, 半透明; 插件客户端收到 toggle-overlay 切换)
+            //    ⚠️ 用 2 不用 1: UU'+1 (UU'UU) 已被 ESC 和弦 (NAV_KEY_CHORDS) 占用
+            if (jd === 2) { r.event = 'toggle-overlay'; r.snapshot = snapshot(); return r; }
+            if (jd <= 2) { r.event = 'invalid'; r.snapshot = snapshot(); return r; }   // 数字1 保留
             var lv = Math.max(0, Math.min(jd - 3, state.stack.length - 1));   // 数字3-9 → 第1-7层, 超深钳到当前层
             while (state.stack.length - 1 > lv) state.stack.pop();
             state.cmd = { name: 'jump-layer', digit: jd };
