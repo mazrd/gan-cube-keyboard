@@ -10,7 +10,7 @@
     "./icon": "./icon.svg"
   },
   "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg"],
-  "description": "GAN cube keyboard: starts the gan3d server and shows its control page as a centered translucent overlay toggled by cube gesture UU'+1. Currently supports GAN12 UI only; requires the gan3d project installed locally (set cubeDir).",
+  "description": "GAN cube keyboard: starts the gan3d server and shows its control page as a centered translucent overlay toggled by cube gesture UU'+2. Currently supports GAN12 UI only; requires the gan3d project installed locally (set cubeDir).",
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {

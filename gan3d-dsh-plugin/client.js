@@ -3,7 +3,7 @@
  * =====================================
  * 🪟 屏幕中央半透明浮窗 (不再占 DSH 右侧边栏):
  *   ① ctx.slots 「shell.overlay」挂全屏浮层: 中央面板 (半透明) + iframe 控制页, 默认隐藏 (首次显示才建 iframe)
- *   ② 魔方手势 UU'+1 → 服务端广播 nav ev='toggle-overlay' → 本客户端 WS 收到后 显示/隐藏 浮层
+ *   ② 魔方手势 UU'+2 → 服务端广播 nav ev='toggle-overlay' → 本客户端 WS 收到后 显示/隐藏 浮层
  *   ③ 会话切换不再 openTab; 仍把当前 sessionId 上报 /api/dsh/current (常用信息「当前会话」用)
  *   ④ 焦点交还 (postMessage release-focus) 保持原样
  */
@@ -73,7 +73,7 @@ window.__ModuleLoader__.load({
       return h('i', { style: { display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: color, marginRight: 6, flexShrink: 0 } });
     }
 
-    /** 浮窗开关状态 (屏幕中央, 半透明) — 由魔方手势 UU'+1 经服务端 WS nav ev='toggle-overlay' 切换 */
+    /** 浮窗开关状态 (屏幕中央, 半透明) — 由魔方手势 UU'+2 经服务端 WS nav ev='toggle-overlay' 切换 */
     const OV = {
       visible: false,
       subs: new Set(),
@@ -92,7 +92,7 @@ window.__ModuleLoader__.load({
     };
     try { window.__ganCubeOverlay = OV; } catch (e) {}   // 调试: window.__ganCubeOverlay.toggle()
 
-    /** 🪟 屏幕中央半透明浮窗 (手势 UU'+1 显示/隐藏); 隐藏时 display:none → iframe 暂停渲染, 省 CPU/内存 */
+    /** 🪟 屏幕中央半透明浮窗 (手势 UU'+2 显示/隐藏); 隐藏时 display:none → iframe 暂停渲染, 省 CPU/内存 */
     function CubeOverlay() {
       const [visible, setVisible] = useState(OV.visible);
       const [render, setRender] = useState(OV.visible);
@@ -150,7 +150,7 @@ window.__ModuleLoader__.load({
           },
         },
           h('span', null, '🧊 魔方键盘'),
-          h('span', { style: { opacity: .55, fontSize: 11 } }, "手势 UU'+1 显示/隐藏"),
+          h('span', { style: { opacity: .55, fontSize: 11 } }, "手势 UU'+2 显示/隐藏"),
           h('span', { style: { flex: 1 } }),
           h('button', { style: btn, title: t('reload'), 'aria-label': t('reload'), onClick: () => setNonce(n => n + 1) }, '⟳'),
           h('button', { style: btn, title: t('hide'), 'aria-label': t('hide'), onClick: () => OV.set(false) }, '✕'),
@@ -312,7 +312,7 @@ window.__ModuleLoader__.load({
                 const m = JSON.parse(ev.data);
                 if (m && m.type === 'dsh-cycle') cycle(m.dir === 'prev' ? 'prev' : 'next');
                 else if (m && m.type === 'dsh-open' && typeof m.id === 'string' && /^session-/.test(m.id)) openById(m.id);
-                else if (m && m.type === 'nav' && m.ev === 'toggle-overlay') OV.toggle();   // 🪟 手势 UU'+1 → 显示/隐藏浮窗
+                else if (m && m.type === 'nav' && m.ev === 'toggle-overlay') OV.toggle();   // 🪟 手势 UU'+2 → 显示/隐藏浮窗
               } catch (e) {}
             };
             socket.onclose = () => { if (!closing) retryTimer = setTimeout(connect, 5000); };

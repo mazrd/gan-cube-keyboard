@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "GAN cube keyboard",
-    "description": "Shows/hides a centered translucent GAN cube keyboard overlay with cube gesture UU'+1 (no sidebar tab), and starts its local server automatically. Currently supports GAN12 UI only; requires the gan3d project installed locally and cubeDir configured.",
+    "description": "Shows/hides a centered translucent GAN cube keyboard overlay with cube gesture UU'+2 (no sidebar tab), and starts its local server automatically. Currently supports GAN12 UI only; requires the gan3d project installed locally and cubeDir configured.",
     "detail": "docs/DETAIL.md"
   }
 }
