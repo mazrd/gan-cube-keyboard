@@ -530,7 +530,7 @@ button.primary{color:#9fe8c8;border-color:#2b6b52}
     </div>
     <div class="mini" style="margin-top:6px">大小 100% = 760×780 基准（默认 34% ≈ 1/3；10%–150%）；透明度 100% = 完全不透明。</div>
     <div class="kv" style="margin-top:2px"><span>🪟 系统悬浮窗</span><b id="ovw-state">—</b></div>
-    <div class="mini" style="margin-bottom:6px">系统级窗口 (pywebview + WebView2): 无边框 / 透明背景 / 置顶 / 屏幕中央 — 浮在所有应用之上, 不只在 DSH 里。</div>
+    <div class="mini" style="margin-bottom:6px">系统级窗口 (pywebview + WebView2): 无边框 / 透明背景 / 置顶 / 屏幕中央 — 浮在所有应用之上, 不只在 DSH 里。<br>🖱 <b>左键拖拽</b> = 移动窗口 (记住位置) · <b>右键拖拽</b> = 转视角 · 左键单击 = 选中方块</div>
     <div class="btns">
       <button class="primary" onclick="act('overlaywin-start')">▶ 启动系统悬浮窗</button>
       <button onclick="act('overlaywin-toggle')">🪟 显示 / 隐藏</button>

@@ -1336,6 +1336,14 @@ function initCube() {
   var _dragging = false;
   container.addEventListener('mousedown', function(e) {
     if (gyroActive) return;
+    // 🪟 ov-mode (系统悬浮窗): 左键 = 拖窗口 (不转视角); 右键 = 转视角; 其它键忽略
+    try {
+      if (document.documentElement.classList.contains('ov-mode')) {
+        if (e.button === 0) { e.preventDefault(); return; }
+        if (e.button !== 2) return;
+        e.preventDefault();
+      }
+    } catch (_e0) {}
     // 🎥 用户拖拽: 停掉一切会让相机/魔方继续动的东西 (否则鼠标和动画互相抢 → 跳变)
     _dragging = true;
     _viewAuto = null; _viewTween = null; _viewNoAuto = false;
@@ -1372,6 +1380,31 @@ function initCube() {
   });
   window.addEventListener('mouseup', function() { dragState = null; _dragging = false; });
   window.addEventListener('blur', function() { dragState = null; _dragging = false; });
+
+  // 🪟 ov-mode (系统悬浮窗): 左键按住拖动 → 调 pywebview js_api.drag_window() 原生拖动窗口
+  //    (用 screenX/screenY: 窗口移动后 clientX 会变, screen 坐标稳定). 移动 >3px 才触发 → 单纯左键点击仍可选中方块.
+  var _ovDown = null;
+  container.addEventListener('mousedown', function (e) {
+    try {
+      if (!document.documentElement.classList.contains('ov-mode')) return;
+      if (e.button === 0) _ovDown = { x: e.screenX, y: e.screenY };
+    } catch (_e) {}
+  });
+  var _ovDragT = 0;
+  window.addEventListener('mousemove', function (e) {
+    if (!_ovDown) return;
+    if (Date.now() - _ovDragT < 700) return;   // 防连发: 一次拖拽只调一次 drag_window
+    if (Math.abs(e.screenX - _ovDown.x) > 3 || Math.abs(e.screenY - _ovDown.y) > 3) {
+      _ovDown = null; _ovDragT = Date.now();
+      try {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.drag_window) window.pywebview.api.drag_window();
+      } catch (_e) {}
+    }
+  });
+  window.addEventListener('mouseup', function () { _ovDown = null; });
+  window.addEventListener('contextmenu', function (e) {
+    try { if (document.documentElement.classList.contains('ov-mode')) e.preventDefault(); } catch (_e) {}
+  });
 
   // ── 3D 魔方点击块 → 递归导航 (需开启贴3D; 区分拖拽/点击) ──
   var _downPos = null;

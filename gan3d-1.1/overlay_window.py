@@ -30,7 +30,8 @@ WS_URL = 'ws://127.0.0.1:8765/ws'
 CTRL_PORT = int(os.environ.get('GAN_OVERLAY_PORT') or 8767)
 TITLE = 'gan-overlay'
 
-state = {'visible': False, 'size': 0.34, 'opacity': 0.88}
+POS_FILE = HERE / 'overlay-position.json'
+state = {'visible': False, 'size': 0.34, 'opacity': 0.88, 'pos': None}
 win = None
 _hwnd = None
 _win_lock = threading.RLock()
@@ -49,6 +50,89 @@ def load_settings():
     except Exception:
         pass
     return s
+
+
+def load_pos():
+    """上次拖拽后的窗口位置 (物理像素 [x,y])"""
+    try:
+        j = json.loads(POS_FILE.read_text(encoding='utf-8'))
+        return [int(j['x']), int(j['y'])]
+    except Exception:
+        return None
+
+
+def save_pos(x, y):
+    try:
+        POS_FILE.write_text(json.dumps({'x': int(x), 'y': int(y)}), encoding='utf-8')
+    except Exception:
+        pass
+
+
+def _clear_pos():
+    state['pos'] = None
+    try:
+        POS_FILE.unlink()
+    except Exception:
+        pass
+
+
+def _drag_loop():
+    """左键拖拽: 轮询鼠标位置, 用 SetWindowPos 跟手移动窗口.
+    (不用 WM_NCLBUTTONDOWN: 那是跨线程调用, capture 在 UI 线程 → 没效果/多次触发; 轮询最稳)"""
+    try:
+        import win32api
+        import win32gui
+        import win32con
+        hw = find_hwnd()
+        if not hw:
+            return
+        sx, sy = win32api.GetCursorPos()
+        l, t, r, b = win32gui.GetWindowRect(hw)
+        while win32api.GetKeyState(0x01) & 0x8000:     # 左键还按着
+            cx, cy = win32api.GetCursorPos()
+            nl = l + (cx - sx)
+            nt = t + (cy - sy)
+            win32gui.SetWindowPos(hw, 0, int(nl), int(nt), 0, 0,
+                                  win32con.SWP_NOSIZE | win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
+            time.sleep(0.008)
+        nl, nt, nr, nb = win32gui.GetWindowRect(hw)
+        state['pos'] = [nl, nt]
+        save_pos(nl, nt)
+    except Exception as _e:
+        print('drag_loop ERR', repr(_e), flush=True)
+    finally:
+        Api._dragging = False
+
+
+class Api:
+    """pywebview JS API (页面里的 window.pywebview.api.*) — 🖱 左键拖拽移动窗口"""
+    _dragging = False
+
+    def drag_window(self):
+        if Api._dragging:
+            return {'ok': False, 'busy': True}
+        Api._dragging = True
+        threading.Thread(target=_drag_loop, daemon=True).start()
+        return {'ok': True}
+
+
+def _place_saved():
+    """回到上次拖拽后的位置 (物理像素); 尺寸按当前 size 设置"""
+    p = state.get('pos')
+    if not p:
+        return False
+    hw = find_hwnd()
+    if not hw:
+        return False
+    try:
+        import win32gui
+        import win32con
+        # 不再 resize: win.resize 在 DPI-unaware 下会被 WinForms 再放大 1.25 倍; 尺寸只由 center_now/size 设置管
+        win32gui.SetWindowPos(hw, win32con.HWND_TOPMOST, int(p[0]), int(p[1]), 0, 0,
+                              win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE)
+        return True
+    except Exception:
+        return False
 
 
 def screen_size():
@@ -166,7 +250,8 @@ def show_overlay():
     with _win_lock:
         state['visible'] = True
         try:
-            center_now(do_resize=True)
+            if not (state.get('pos') and _place_saved()):
+                center_now(do_resize=True)     # 没拖过 → 屏幕中央
             apply_opacity()
         except Exception:
             pass
@@ -196,19 +281,24 @@ def toggle_overlay():
 
 def apply_settings(size=None, opacity=None):
     changed = False
+    size_changed = False
     if isinstance(size, (int, float)) and not isinstance(size, bool):
         v = min(1.5, max(0.1, float(size)))
         if v != state['size']:
             state['size'] = v
             changed = True
+            size_changed = True
     if isinstance(opacity, (int, float)) and not isinstance(opacity, bool):
         v = min(1.0, max(0.1, float(opacity)))
         if v != state['opacity']:
             state['opacity'] = v
             changed = True
+    if size_changed:
+        _clear_pos()     # 改了大小 → 回屏幕中央 (用户拖的位置作废)
     if changed and state.get('visible'):
         try:
-            center_now(do_resize=True)
+            if size_changed:
+                center_now(do_resize=True)
             apply_opacity()
         except Exception:
             pass
@@ -266,7 +356,7 @@ class Ctrl(BaseHTTPRequestHandler):
         p = urlparse(self.path).path
         if p == '/state':
             return self._send({'ok': True, 'visible': state['visible'], 'size': state['size'],
-                               'opacity': state['opacity'], 'pid': os.getpid(), 'hwnd': _hwnd or find_hwnd()})
+                               'opacity': state['opacity'], 'pos': state.get('pos'), 'pid': os.getpid(), 'hwnd': _hwnd or find_hwnd()})
         if p == '/ping':
             return self._send({'ok': True})
         return self._send({'ok': False, 'error': 'not found'})
@@ -322,6 +412,7 @@ def main():
 
     s = load_settings()
     state['size'], state['opacity'] = s['size'], s['opacity']
+    state['pos'] = load_pos()
     w, h = win_size()
     sw, sh = screen_size()
     try:
@@ -338,6 +429,7 @@ def main():
         frameless=True, transparent=True, on_top=True,
         resizable=False, easy_drag=False, shadow=False, focus=False,
         text_select=False, zoomable=False,
+        js_api=Api(),
     )
     threading.Thread(target=ws_thread, daemon=True).start()
     print('overlay window ready (hidden) pid=%d size=%.2f opacity=%.2f' % (os.getpid(), state['size'], state['opacity']), flush=True)
