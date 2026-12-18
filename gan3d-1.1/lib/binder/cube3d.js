@@ -1402,7 +1402,12 @@ function initCube() {
       } catch (_e) {}
     }
   });
-  window.addEventListener('mouseup', function () { _ovDown = null; });
+  window.addEventListener('mouseup', function () {
+    _ovDown = null;
+    if (Date.now() - _ovDragT < 8000) {
+      try { fetch('http://127.0.0.1:8767/dragend', { method: 'POST' }).catch(function () {}); } catch (_e) {}
+    }
+  });
   window.addEventListener('contextmenu', function (e) {
     try { if (document.documentElement.classList.contains('ov-mode')) e.preventDefault(); } catch (_e) {}
   });

@@ -92,6 +92,9 @@ def find_procs(kind):
             if kind == 'server':
                 if nm not in ('node.exe', 'node'):
                     continue
+            elif kind == 'overlay':
+                if not (nm.startswith('python') or nm.startswith('electron')):
+                    continue
             else:
                 if not nm.startswith('python'):
                     continue
@@ -109,8 +112,10 @@ def find_procs(kind):
                             hit = False
                     except Exception:
                         hit = here in joined.lower() or len(cl) <= 2
+            elif kind == 'overlay':
+                hit = any(c.lower().endswith('overlay_window.py') for c in cl) or ('overlay-electron' in joined.lower())
             else:
-                _base = 'gan-ble.py' if kind == 'ble' else ('overlay_window.py' if kind == 'overlay' else '')
+                _base = 'gan-ble.py' if kind == 'ble' else ''
                 hit = any(c.lower().endswith(_base) for c in cl) if _base else False
             if not hit:
                 continue
@@ -128,12 +133,14 @@ def find_procs(kind):
     return out
 
 
-def _spawn(cmd, log_path, err_path=None):
+def _spawn(cmd, log_path, err_path=None, env=None):
     """Start a detached background process (Windows: hidden window)."""
     out = open(log_path, 'ab', buffering=0)
     err = open(err_path, 'ab', buffering=0) if err_path else None
     kwargs = dict(cwd=str(HERE), stdin=subprocess.DEVNULL, stdout=out,
                   stderr=(err if err else subprocess.STDOUT), close_fds=True)
+    if env is not None:
+        kwargs['env'] = env
     if IS_WIN:
         kwargs['creationflags'] = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED | NEW_GROUP | NO_WINDOW
     else:
@@ -252,9 +259,18 @@ def start_overlay_window():
     if find_procs('overlay'):
         return {'ok': True, 'message': '系统悬浮窗进程已在 (启动中)'}
     try:
+        elec = HERE / 'overlay-electron' / 'node_modules' / 'electron' / 'dist' / 'electron.exe'
+        if elec.exists():
+            # ⚡ Electron 版 (透明窗口稳定): electron.exe overlay-electron
+            env = dict(os.environ)
+            env.pop('ELECTRON_RUN_AS_NODE', None)   # 否则会以 node 模式运行 → app undefined
+            p = _spawn([str(elec), str(HERE / 'overlay-electron')],
+                       Path(tempfile.gettempdir()) / 'gan-overlay.log', env=env)
+            return {'ok': True, 'message': '已启动系统悬浮窗 (Electron, PID %d)' % p.pid, 'pid': p.pid}
+        # 兜底: 旧 pywebview 版
         p = _spawn([sys.executable, '-u', str(HERE / 'overlay_window.py')],
                    Path(tempfile.gettempdir()) / 'gan-overlay.log')
-        return {'ok': True, 'message': '已启动系统悬浮窗 (PID %d)' % p.pid, 'pid': p.pid}
+        return {'ok': True, 'message': '已启动系统悬浮窗 (pywebview, PID %d)' % p.pid, 'pid': p.pid}
     except Exception as e:
         return {'ok': False, 'message': '启动系统悬浮窗失败: %s' % e}
 

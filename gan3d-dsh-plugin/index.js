@@ -138,13 +138,22 @@ export function apply(ctx, config) {
     if (!cfg.cubeDir) return;
     if (await overlayAlive()) return;
     const pyFile = path.join(cfg.cubeDir, 'overlay_window.py');
-    if (!fs.existsSync(pyFile)) { log('overlay_window.py not found, skip'); return; }
+    const elecDir = path.join(cfg.cubeDir, 'overlay-electron');
+    const elecExe = path.join(elecDir, 'node_modules', 'electron', 'dist', 'electron.exe');
     try {
-      const child = spawn('python', ['-u', pyFile], { cwd: cfg.cubeDir, stdio: 'ignore', detached: false, windowsHide: true });
+      let child;
+      if (fs.existsSync(elecExe)) {
+        // ⚡ Electron 版 (透明窗口稳定)
+        const env = Object.assign({}, process.env); delete env.ELECTRON_RUN_AS_NODE;
+        child = spawn(elecExe, [elecDir], { cwd: cfg.cubeDir, stdio: 'ignore', detached: false, windowsHide: true, env });
+        log('overlay window (electron) spawned (pid ' + child.pid + ')');
+      } else if (fs.existsSync(pyFile)) {
+        child = spawn('python', ['-u', pyFile], { cwd: cfg.cubeDir, stdio: 'ignore', detached: false, windowsHide: true });
+        log('overlay window (pywebview) spawned (pid ' + child.pid + ')');
+      } else { log('overlay window not found, skip'); return; }
       child.on('error', (e) => log('overlay window spawn error: ' + (e && e.message)));
       child.on('exit', (code) => log('overlay window exited code=' + code));
       children.push(child);
-      log('overlay window spawned (pid ' + child.pid + ')');
     } catch (e) { log('overlay window spawn failed: ' + (e && e.message)); }
   };
 
