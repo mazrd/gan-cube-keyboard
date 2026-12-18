@@ -110,7 +110,8 @@ def find_procs(kind):
                     except Exception:
                         hit = here in joined.lower() or len(cl) <= 2
             else:
-                hit = any(c.lower().endswith('gan-ble.py') for c in cl)
+                _base = 'gan-ble.py' if kind == 'ble' else ('overlay_window.py' if kind == 'overlay' else '')
+                hit = any(c.lower().endswith(_base) for c in cl) if _base else False
             if not hit:
                 continue
             try:
@@ -227,6 +228,47 @@ def stop_ble():
     return {'ok': True, 'message': '已停止 BLE 桥 (PID %s)' % ', '.join(map(str, killed))}
 
 
+OVERLAY_CTRL = 'http://127.0.0.1:8767'
+
+
+def overlay_ctrl(path='/state', data=None, timeout=1.5):
+    """系统悬浮窗 overlay_window.py 的本地控制口 (8767)"""
+    try:
+        if data is not None:
+            req = Request(OVERLAY_CTRL + path, data=json.dumps(data).encode('utf-8'),
+                          headers={'Content-Type': 'application/json'}, method='POST')
+        else:
+            req = Request(OVERLAY_CTRL + path, method='GET')
+        with urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode('utf-8', 'replace'))
+    except Exception:
+        return None
+
+
+def start_overlay_window():
+    """启动系统级悬浮窗 overlay_window.py (pywebview + WebView2: 无边框透明置顶, 屏幕中央)"""
+    if overlay_ctrl('/state', timeout=1.2):
+        return {'ok': True, 'message': '系统悬浮窗已在运行', 'already': True}
+    if find_procs('overlay'):
+        return {'ok': True, 'message': '系统悬浮窗进程已在 (启动中)'}
+    try:
+        p = _spawn([sys.executable, '-u', str(HERE / 'overlay_window.py')],
+                   Path(tempfile.gettempdir()) / 'gan-overlay.log')
+        return {'ok': True, 'message': '已启动系统悬浮窗 (PID %d)' % p.pid, 'pid': p.pid}
+    except Exception as e:
+        return {'ok': False, 'message': '启动系统悬浮窗失败: %s' % e}
+
+
+def stop_overlay_window():
+    try:
+        overlay_ctrl('/quit', data={}, timeout=1.0)
+    except Exception:
+        pass
+    time.sleep(0.3)
+    killed = _kill_procs('overlay')
+    return {'ok': True, 'message': '已停止系统悬浮窗' + ((' (PID %s)' % ', '.join(map(str, killed))) if killed else '')}
+
+
 def gesture_overlay():
     """模拟手势 R'R+8 (R' R D' D') → 服务端广播 toggle-overlay → DSH 浮窗显示/隐藏"""
     if not api_json('/status', timeout=1.0):
@@ -263,6 +305,15 @@ def do_action(name):
         return start_ble()
     if name == 'overlay-toggle':
         return gesture_overlay()
+    if name == 'overlaywin-start':
+        return start_overlay_window()
+    if name == 'overlaywin-stop':
+        return stop_overlay_window()
+    if name == 'overlaywin-toggle':
+        j = overlay_ctrl('/toggle', data={}, timeout=1.5)
+        if j and j.get('ok'):
+            return {'ok': True, 'message': '系统悬浮窗: ' + ('显示' if j.get('visible') else '隐藏')}
+        return {'ok': False, 'message': '系统悬浮窗未运行'}
     return {'ok': False, 'message': '未知操作: %s' % name}
 
 
@@ -275,7 +326,8 @@ def build_state():
     blep = find_procs('ble')
     out = {'ts': time.time(), 'server': {'online': bool(st and st.get('ok')), 'procs': srv},
            'bleProcs': blep, 'ble': ble_status, 'mem': (mem or {}).get('answer') if mem else None,
-           'overlay': api_json('/api/overlay/settings', timeout=1.5)}
+           'overlay': api_json('/api/overlay/settings', timeout=1.5),
+           'overlayWin': overlay_ctrl('/state'), 'overlayWinProcs': find_procs('overlay')}
     if st:
         cn = st.get('cubeNav') or {}
         out['status'] = {
@@ -477,6 +529,13 @@ button.primary{color:#9fe8c8;border-color:#2b6b52}
       <span class="mini" id="ov-msg"></span>
     </div>
     <div class="mini" style="margin-top:6px">大小 100% = 760×780 基准（默认 34% ≈ 1/3；10%–150%）；透明度 100% = 完全不透明。</div>
+    <div class="kv" style="margin-top:2px"><span>🪟 系统悬浮窗</span><b id="ovw-state">—</b></div>
+    <div class="mini" style="margin-bottom:6px">系统级窗口 (pywebview + WebView2): 无边框 / 透明背景 / 置顶 / 屏幕中央 — 浮在所有应用之上, 不只在 DSH 里。</div>
+    <div class="btns">
+      <button class="primary" onclick="act('overlaywin-start')">▶ 启动系统悬浮窗</button>
+      <button onclick="act('overlaywin-toggle')">🪟 显示 / 隐藏</button>
+      <button class="danger" onclick="act('overlaywin-stop')">■ 停止</button>
+    </div>
   </section>
 
   <section class="card" style="grid-column:1/-1">
@@ -532,6 +591,8 @@ async function refresh(){
     $('v-blepid').textContent = bp ? (bp.pid + ' · ' + (bp.memMB!=null? bp.memMB+' MB':'—')) : '—';
     $('v-bleup').textContent = bp ? fmtUp(bp.uptime) : '—';
     $('memline').textContent = state.mem || (online ? '—' : '服务离线, 无内存数据');
+    const ow = state.overlayWin, owp = (state.overlayWinProcs||[])[0];
+    $('ovw-state').textContent = ow ? ((ow.visible ? '显示中' : '已启动 · 隐藏') + ' · PID ' + ow.pid) : (owp ? ('进程运行中 · PID ' + owp.pid) : '未运行');
   }catch(e){ $('badge-srv').className='badge bad'; $('badge-srv').textContent='面板未连上'; }
 }
 async function act(a){

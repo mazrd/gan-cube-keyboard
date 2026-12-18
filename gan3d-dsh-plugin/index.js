@@ -125,10 +125,34 @@ export function apply(ctx, config) {
     } catch (e) { log('gan-ble spawn failed: ' + (e && e.message)); }
   };
 
+  // 🪟 系统级悬浮窗 overlay_window.py (pywebview + WebView2 透明置顶窗口)
+  const overlayAlive = () => new Promise((resolve) => {
+    try {
+      const req = http.get({ host: '127.0.0.1', port: 8767, path: '/state', timeout: 1200 }, (r) => { r.resume(); resolve(r.statusCode === 200); });
+      req.on('error', () => resolve(false));
+      req.on('timeout', () => { req.destroy(); resolve(false); });
+    } catch (e) { resolve(false); }
+  });
+
+  const ensureOverlayWindow = async () => {
+    if (!cfg.cubeDir) return;
+    if (await overlayAlive()) return;
+    const pyFile = path.join(cfg.cubeDir, 'overlay_window.py');
+    if (!fs.existsSync(pyFile)) { log('overlay_window.py not found, skip'); return; }
+    try {
+      const child = spawn('python', ['-u', pyFile], { cwd: cfg.cubeDir, stdio: 'ignore', detached: false, windowsHide: true });
+      child.on('error', (e) => log('overlay window spawn error: ' + (e && e.message)));
+      child.on('exit', (code) => log('overlay window exited code=' + code));
+      children.push(child);
+      log('overlay window spawned (pid ' + child.pid + ')');
+    } catch (e) { log('overlay window spawn failed: ' + (e && e.message)); }
+  };
+
   if (cfg.autoStart) {
     spawnServer().then((r) => {
       if (!disposed && r.started && cfg.startBle) spawnBle();
     }).catch((e) => log('autostart error: ' + (e && e.message)));
+    setTimeout(() => { if (!disposed) ensureOverlayWindow(); }, 800);
   }
 
   // 卸载: 只杀自己拉起的子进程 (外部启动的服务保持运行)

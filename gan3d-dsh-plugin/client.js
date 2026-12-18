@@ -349,7 +349,8 @@ window.__ModuleLoader__.load({
                 const m = JSON.parse(ev.data);
                 if (m && m.type === 'dsh-cycle') cycle(m.dir === 'prev' ? 'prev' : 'next');
                 else if (m && m.type === 'dsh-open' && typeof m.id === 'string' && /^session-/.test(m.id)) openById(m.id);
-                else if (m && m.type === 'nav' && m.ev === 'toggle-overlay') OV.toggle();   // 🪟 手势 R'R+8 → 显示/隐藏浮窗
+                // 🪟 手势 R'R+8 → toggle-overlay: 现在由「系统悬浮窗」overlay_window.py (独立进程, WS 监听) 显示/隐藏;
+                //    DSH 页面里不再显示浮窗 (OV 保留仅作调试: window.__ganCubeOverlay.toggle())
                 else if (m && m.type === 'nav' && m.ev === 'overlay-settings') OV.setCfg(m.size, m.opacity);   // 面板调尺寸/透明度 → 实时生效
               } catch (e) {}
             };

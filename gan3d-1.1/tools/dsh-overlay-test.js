@@ -91,7 +91,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   })(shownNode);
   console.log('hidden render null =', hiddenNode === null, '| shown:', JSON.stringify({ root: found.root, panel: found.panel, dataOpen: found['data-open'], opacity: found.opacity, iframe: found.iframe.slice(0, 60) }));
 
-  const ok = okInject && okDef && okWs && !!OV && initialHidden && after1 === true && after2 === false && afterOther === false &&
+  // 🪟 系统悬浮窗接管 toggle-overlay → OV 不再被手势消息切 (保持 false)
+  const ok = okInject && okDef && okWs && !!OV && initialHidden && after1 === false && after2 === false && afterOther === false &&
     hiddenNode === null && found.root && found.panel && found['data-open'] === '1' && found.iframe.indexOf('/binder.html') >= 0 &&
     openTabCalls === 0 && reportCalls.indexOf('session-a') >= 0 && closedTabs.indexOf('session-a:tab3') >= 0 && closedTabs.indexOf('session-a:tab1') < 0;
   console.log(ok ? 'PASS' : 'FAIL');
