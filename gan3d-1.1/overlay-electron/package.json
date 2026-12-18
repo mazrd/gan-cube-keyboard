@@ -1,0 +1,10 @@
+{
+  "name": "gan-cube-overlay",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "description": "GAN cube keyboard system overlay window (Electron transparent always-on-top)",
+  "devDependencies": {
+    "electron": "^45.8.1"
+  }
+}
