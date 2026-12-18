@@ -92,12 +92,13 @@ window.__ModuleLoader__.load({
     };
     try { window.__ganCubeOverlay = OV; } catch (e) {}   // 调试: window.__ganCubeOverlay.toggle()
 
-    /** 🪟 屏幕中央半透明浮窗 (手势 UU'+2 显示/隐藏); 隐藏时 display:none → iframe 暂停渲染, 省 CPU/内存 */
+    /** 🪟 屏幕中央半透明浮窗 — 只显示 3D 魔方区域 (iframe 加载 binder.html?ov=1: 无边框/无标题栏/无按钮面板);
+     *  手势 UU'+2 显示/隐藏; 隐藏时 display:none → iframe 暂停渲染, 省 CPU/内存。
+     *  需要设置参数 → 看完整网页 http://127.0.0.1:8765/binder.html (带按钮面板; 与浮窗同源同一份状态, WS 同步)。 */
     function CubeOverlay() {
       const [visible, setVisible] = useState(OV.visible);
       const [render, setRender] = useState(OV.visible);
       const [booted, setBooted] = useState(false);
-      const [nonce, setNonce] = useState(0);
 
       useEffect(() => OV.subscribe(setVisible), []);
 
@@ -113,12 +114,6 @@ window.__ModuleLoader__.load({
 
       if (!booted && !visible) return null;   // 从未显示过 → 完全不渲染 (不加载 iframe)
 
-      const t = T;
-      const btn = {
-        background: 'transparent', border: '1px solid rgba(140,170,255,.35)',
-        borderRadius: 5, color: 'inherit', fontSize: 11, padding: '1px 8px',
-        cursor: 'pointer', lineHeight: '18px',
-      };
       return h('div', {
         id: 'gan-cube-overlay-root',
         'data-open': visible ? '1' : '0',
@@ -133,33 +128,16 @@ window.__ModuleLoader__.load({
           pointerEvents: 'auto',
           width: 'min(760px, 92vw)', height: 'min(780px, 88vh)',
           display: 'flex', flexDirection: 'column',
-          borderRadius: 16, overflow: 'hidden',
-          background: 'rgba(10, 14, 26, .55)',
-          border: '1px solid rgba(140, 170, 255, .30)',
-          boxShadow: '0 24px 90px rgba(0, 0, 0, .55)',
-          backdropFilter: 'blur(10px)',
-          opacity: 0.88,   // 半透明
+          border: 'none', outline: 'none', background: 'transparent', boxShadow: 'none',
+          overflow: 'hidden', borderRadius: 0,
+          opacity: 0.88,   // 半透明 (只是 3D 区域本身, 没有边框/标题栏/按钮)
         },
       },
-        h('div', {
-          style: {
-            display: 'flex', alignItems: 'center', gap: 8, padding: '3px 10px',
-            fontSize: 12, color: 'rgba(210,225,255,.85)',
-            background: 'rgba(20,26,44,.55)', borderBottom: '1px solid rgba(140,170,255,.18)',
-            fontFamily: 'var(--dsw-alias-font-mono, ui-monospace, monospace)', userSelect: 'none',
-          },
-        },
-          h('span', null, '🧊 魔方键盘'),
-          h('span', { style: { opacity: .55, fontSize: 11 } }, "手势 UU'+2 显示/隐藏"),
-          h('span', { style: { flex: 1 } }),
-          h('button', { style: btn, title: t('reload'), 'aria-label': t('reload'), onClick: () => setNonce(n => n + 1) }, '⟳'),
-          h('button', { style: btn, title: t('hide'), 'aria-label': t('hide'), onClick: () => OV.set(false) }, '✕'),
-        ),
         h('iframe', {
-          key: 'ov' + nonce,
-          src: PAGE + (nonce ? '?r=' + nonce : ''),
-          title: 'GAN cube keyboard',
-          style: { flex: 1, width: '100%', minHeight: 0, border: 'none', background: 'transparent', display: 'block' },
+          key: 'ov',
+          src: PAGE + '?ov=1',
+          title: 'GAN cube keyboard (3D only)',
+          style: { flex: 1, width: '100%', height: '100%', minHeight: 0, border: 'none', background: 'transparent', display: 'block' },
         }),
       ));
     }

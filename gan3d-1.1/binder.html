@@ -20,6 +20,11 @@
   } catch (e) {}
 })();
 </script>
+<script>
+/* 🪟 悬浮窗模式 (binder.html?ov=1): 只显示 3D 魔方区域 — 无边框 / 无工具栏 / 无按钮面板。
+   平时用 DSH 浮窗 (它加载 binder.html?ov=1); 设置参数看完整网页 binder.html (带按钮面板)。 */
+(function () { try { if (/[?&]ov=1(?:&|$)/.test(location.search || '') || location.hash === '#ov') document.documentElement.classList.add('ov-mode'); } catch (e) {} })();
+</script>
 <style>
 /* ============================================================ */
 /* Theme Variables (matching gani3.html)                         */
@@ -1182,6 +1187,28 @@ body.cube-fullscreen #workspace { height: 100vh; }
 #reader-foot .r-page-btn:hover:not(:disabled) { border-color:#ffd500; }
 #reader-foot .r-page-btn:disabled { opacity:.3; cursor:default; }
 #reader-ind b { color:#ffd500; }
+/* ── 🪟 浮窗模式 (html.ov-mode ← binder.html?ov=1): 只显示 3D 魔方区域, 其它 UI 全部隐藏 ── */
+html.ov-mode, html.ov-mode body { background: transparent !important; }
+html.ov-mode body { overflow: hidden !important; }
+html.ov-mode #toolbar,
+html.ov-mode #action-panel,
+html.ov-mode #gesture-panel,
+html.ov-mode #nav2d-panel,
+html.ov-mode #cube-navbar,
+html.ov-mode #cube-info,
+html.ov-mode #sel-shortcut,
+html.ov-mode #tree-layer-dot,
+html.ov-mode #tree-mode-dot,
+html.ov-mode #audio-badge,
+html.ov-mode #gesture-lights,
+html.ov-mode #pkg-badge,
+html.ov-mode #info-banner,
+html.ov-mode #toast,
+html.ov-mode #win-grid,
+html.ov-mode #reader-overlay,
+html.ov-mode .modal-overlay { display: none !important; }
+html.ov-mode #cube-panel { top: 0 !important; left: 0; right: 0; bottom: 0; background: transparent !important; border: none !important; }
+html.ov-mode #cube-container { width: 100% !important; height: 100% !important; }
 </style>
 </head>
 <body class="tree-only">

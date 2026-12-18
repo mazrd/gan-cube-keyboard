@@ -413,6 +413,14 @@ button.primary{color:#9fe8c8;border-color:#2b6b52}
   </div>
 </header>
 <main>
+  <section class="card" style="grid-column:1/-1">
+    <h2>🧊 3D 魔方网页（同步 · 带按钮面板）
+      <span class="mini">设置参数 / 绑定 / 编辑用这里 · 平时看屏幕中央浮窗（只 3D，无边框）</span>
+      <a href="http://127.0.0.1:8765/binder.html" target="_blank" style="float:right;color:#7fd0ff;font-size:12px;text-decoration:none">↗ 新窗口打开完整网页</a>
+    </h2>
+    <iframe id="cubeWeb" src="http://127.0.0.1:8765/binder.html" style="width:100%;height:780px;border:1px solid #223047;border-radius:10px;background:#14142a"></iframe>
+  </section>
+
   <section class="card">
     <h2>① 服务 · node server.js <span class="mini">:8765</span></h2>
     <div class="kv"><span>状态</span><b id="v-srv">—</b></div>
@@ -442,7 +450,7 @@ button.primary{color:#9fe8c8;border-color:#2b6b52}
 
   <section class="card">
     <h2>③ 快捷操作</h2>
-    <div class="mini" style="margin-bottom:8px">浮窗显示/隐藏 = 手势 <b style="color:#cfe0f5">UU'+2</b>（U、U'、U、U'）—— 这里发 4 个 /nav-move 模拟（BLE 连上后直接转魔方即可）。</div>
+    <div class="mini" style="margin-bottom:8px">浮窗显示/隐藏 = 手势 <b style="color:#cfe0f5">UU'+2</b>（U、U'、U、U'）—— 这里发 4 个 /nav-move 模拟（BLE 连上后直接转魔方即可）。<br>屏幕中央的浮窗 = <b>只显示 3D 魔方区域</b>（无边框、无按钮）；要设置参数 → 看上面内嵌的「3D 魔方网页」（带按钮面板，状态与浮窗同步）。</div>
     <div class="btns">
       <button class="primary" onclick="act('overlay-toggle')">🪟 显示 / 隐藏浮窗</button>
       <button onclick="location.reload()">↻ 刷新面板</button>
