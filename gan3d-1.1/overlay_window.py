@@ -13,6 +13,7 @@
 - 单实例: 8767 被占 → 认为已有实例在跑, 直接退出。
 """
 import ctypes
+import ctypes.wintypes
 import json
 import os
 import sys
@@ -119,45 +120,57 @@ def start_drag():
     return {'ok': True}
 
 
-def reapply_transparent():
-    """白底后补救: 按 pywebview master 的 DWM 透明做法 — BackColor=黑 + ExtendFrameIntoClientArea + DefaultBackgroundColor=Transparent"""
+class _DWM_BLURBEHIND(ctypes.Structure):
+    _fields_ = [
+        ('dwFlags', ctypes.wintypes.DWORD),
+        ('fEnable', ctypes.wintypes.BOOL),
+        ('hRgnBlur', ctypes.wintypes.HANDLE),
+        ('fTransitionOnMaximized', ctypes.wintypes.BOOL),
+    ]
+
+
+def enable_dwm_transparency():
+    """按 pywebview master 的做法让 DWM 以 per-pixel alpha 合成窗口 (黑像素→透明):
+       - form.BackColor = 黑
+       - DWMWA_SYSTEMBACKDROP_TYPE(38)=DWMSBT_NONE(1)
+       - DwmEnableBlurBehindWindow(空 region) → 启用 alpha 通道 (不模糊)
+    比单纯的 WebView2 DefaultBackgroundColor=Transparent 稳定 (后者会偶尔回退成白底)"""
     try:
-        from webview.platforms import winforms as _wf
-        from System.Drawing import Color
-        forms = getattr(_wf.BrowserView, 'instances', {})
-        form = None
-        try:
-            form = forms.get(win.uid)
-        except Exception:
-            pass
-        if form is None:
-            try:
-                form = list(forms.values())[0]
-            except Exception:
-                pass
-        if form is None:
+        hw = find_hwnd()
+        if not hw:
             return False
-        hwnd = int(form.Handle.ToInt32())
         try:
-            form.BackColor = Color.Black
+            from webview.platforms import winforms as _wf
+            forms = getattr(_wf.BrowserView, 'instances', {})
+            form = forms.get(getattr(win, 'uid', None)) or (list(forms.values())[0] if forms else None)
+            if form is not None:
+                from System.Drawing import Color
+                form.BackColor = Color.Black
         except Exception:
             pass
         try:
-            _wf.ExtendFrameIntoClientArea(hwnd)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hw, 38, ctypes.byref(ctypes.c_int(1)), 4)
         except Exception:
             pass
         try:
-            _wf.DwmSetWindowAttribute(hwnd, 2, 2, 4)
-        except Exception:
-            pass
-        try:
-            form.webview.DefaultBackgroundColor = Color.Transparent
+            gdi32 = ctypes.windll.gdi32
+            gdi32.CreateRectRgn.restype = ctypes.wintypes.HRGN
+            gdi32.DeleteObject.argtypes = [ctypes.wintypes.HGDIOBJ]
+            region = gdi32.CreateRectRgn(0, 0, -1, -1)
+            bb = _DWM_BLURBEHIND(dwFlags=1 | 2, fEnable=True, hRgnBlur=region)
+            try:
+                ctypes.windll.dwmapi.DwmEnableBlurBehindWindow(hw, ctypes.byref(bb))
+            finally:
+                gdi32.DeleteObject(region)
         except Exception:
             pass
         return True
     except Exception as _e:
-        print('reapply_transparent ERR', repr(_e), flush=True)
+        print('enable_dwm_transparency ERR', repr(_e), flush=True)
         return False
+
+
+reapply_transparent = enable_dwm_transparency
 
 def _place_saved():
     """回到上次拖拽后的位置 (物理像素); 尺寸按当前 size 设置"""
