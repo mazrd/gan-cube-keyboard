@@ -32,6 +32,7 @@ TITLE = 'gan-overlay'
 
 POS_FILE = HERE / 'overlay-position.json'
 state = {'visible': False, 'size': 0.34, 'opacity': 0.88, 'pos': None}
+_last_wh = None   # 上次 resize 的 (w,h) — 尺寸没变就不调 win.resize (resize 会让 pywebview 透明失效→白底)
 win = None
 _hwnd = None
 _win_lock = threading.RLock()
@@ -101,20 +102,62 @@ def _drag_loop():
     except Exception as _e:
         print('drag_loop ERR', repr(_e), flush=True)
     finally:
-        Api._dragging = False
+        _drag_active = False
 
 
-class Api:
-    """pywebview JS API (页面里的 window.pywebview.api.*) — 🖱 左键拖拽移动窗口"""
-    _dragging = False
+_drag_active = False
 
-    def drag_window(self):
-        if Api._dragging:
-            return {'ok': False, 'busy': True}
-        Api._dragging = True
-        threading.Thread(target=_drag_loop, daemon=True).start()
-        return {'ok': True}
 
+def start_drag():
+    """🖱 左键拖拽开始 (页面里 fetch POST 127.0.0.1:8767/drag 触发).
+    ⚠️ 不用 pywebview js_api: 加了 js_api= 后窗口透明失效 (pywebview 的透明 hack 被打断) → 白底"""
+    global _drag_active
+    if _drag_active:
+        return {'ok': False, 'busy': True}
+    _drag_active = True
+    threading.Thread(target=_drag_loop, daemon=True).start()
+    return {'ok': True}
+
+
+def reapply_transparent():
+    """白底后补救: 按 pywebview master 的 DWM 透明做法 — BackColor=黑 + ExtendFrameIntoClientArea + DefaultBackgroundColor=Transparent"""
+    try:
+        from webview.platforms import winforms as _wf
+        from System.Drawing import Color
+        forms = getattr(_wf.BrowserView, 'instances', {})
+        form = None
+        try:
+            form = forms.get(win.uid)
+        except Exception:
+            pass
+        if form is None:
+            try:
+                form = list(forms.values())[0]
+            except Exception:
+                pass
+        if form is None:
+            return False
+        hwnd = int(form.Handle.ToInt32())
+        try:
+            form.BackColor = Color.Black
+        except Exception:
+            pass
+        try:
+            _wf.ExtendFrameIntoClientArea(hwnd)
+        except Exception:
+            pass
+        try:
+            _wf.DwmSetWindowAttribute(hwnd, 2, 2, 4)
+        except Exception:
+            pass
+        try:
+            form.webview.DefaultBackgroundColor = Color.Transparent
+        except Exception:
+            pass
+        return True
+    except Exception as _e:
+        print('reapply_transparent ERR', repr(_e), flush=True)
+        return False
 
 def _place_saved():
     """回到上次拖拽后的位置 (物理像素); 尺寸按当前 size 设置"""
@@ -175,48 +218,24 @@ def find_hwnd():
 
 
 def center_now(do_resize=True):
-    """把窗口摆到物理屏幕中央。
-    ⚠️ 本进程 DPI-unaware: GetSystemMetrics 给逻辑尺寸 (1536×864), 而 pywebview 的 move() 位置参数被再放大 DPI 倍
-    → 迭代校正: 用 GetWindowRect 量真实外框中心, 反推比例 ratio, 逐次逼近屏幕中心 (物理 960,540)"""
+    """把窗口摆到物理屏幕中央 (绝对定位: 逻辑坐标 (sw-w)/2 → pywebview move 会乘 DPI 缩放 → 物理正中)
+    ⚠️ 不做 GetWindowRect 迭代校正了 (拖拽后 l/mx 比值是错的); 仅在尺寸变化时 resize"""
+    global _last_wh
     if win is None:
         return
     try:
         w, h = win_size()
         sw, sh = screen_size()
-        mx, my = round((sw - w) / 2), round((sh - h) / 2)
-        if do_resize:
+        if do_resize and _last_wh != (w, h):
             try:
                 win.resize(w, h)
+                _last_wh = (w, h)
             except Exception:
                 pass
         try:
-            win.move(mx, my)
+            win.move(round((sw - w) / 2), round((sh - h) / 2))
         except Exception:
             pass
-        time.sleep(0.15)
-        import win32gui
-        ratio = None
-        for _ in range(4):
-            hw = find_hwnd()
-            if not hw:
-                break
-            l, t, r, b = win32gui.GetWindowRect(hw)
-            cx, cy = (l + r) / 2.0, (t + b) / 2.0
-            if ratio is None:
-                ratio = (l / mx) if mx else ((r - l) / float(w) or 1.0)
-                if not ratio or ratio <= 0:
-                    ratio = 1.0
-            tx, ty = sw / 2.0 * ratio, sh / 2.0 * ratio
-            dx, dy = (tx - cx) / ratio, (ty - cy) / ratio
-            if abs(dx) <= 0.7 and abs(dy) <= 0.7:
-                break
-            mx += dx
-            my += dy
-            try:
-                win.move(round(mx), round(my))
-            except Exception:
-                break
-            time.sleep(0.15)
     except Exception:
         pass
 
@@ -347,6 +366,7 @@ class Ctrl(BaseHTTPRequestHandler):
             self.send_header('Content-Type', 'application/json; charset=utf-8')
             self.send_header('Content-Length', str(len(data)))
             self.send_header('Cache-Control', 'no-store')
+            self.send_header('Access-Control-Allow-Origin', '*')
             self.end_headers()
             self.wfile.write(data)
         except Exception:
@@ -354,6 +374,10 @@ class Ctrl(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = urlparse(self.path).path
+        if p == '/drag':
+            return self._send(start_drag())
+        if p == '/fixbg':
+            return self._send({'ok': True, 'transparent': reapply_transparent()})
         if p == '/state':
             return self._send({'ok': True, 'visible': state['visible'], 'size': state['size'],
                                'opacity': state['opacity'], 'pos': state.get('pos'), 'pid': os.getpid(), 'hwnd': _hwnd or find_hwnd()})
@@ -363,6 +387,8 @@ class Ctrl(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = urlparse(self.path).path
+        if p == '/drag':
+            return self._send(start_drag())
         if p == '/show':
             show_overlay(); return self._send({'ok': True, 'visible': state['visible']})
         if p == '/hide':
@@ -423,13 +449,14 @@ def main():
 
     # ⚠️ pywebview 的透明窗口必须是「非 hidden」创建的 (它内部的 hack: Show→Hide → NavigationStarting 时 form.Show());
     #    hidden=True 会走另一条分支 → 透明失效 (白底). 所以先正常创建, 页面加载完在 _after_start 里立刻 hide_overlay()。
+    global _last_wh
+    _last_wh = (w, h)
     win = webview.create_window(
         TITLE, PAGE,
         width=w, height=h, x=(sw - w) // 2, y=(sh - h) // 2,
         frameless=True, transparent=True, on_top=True,
         resizable=False, easy_drag=False, shadow=False, focus=False,
         text_select=False, zoomable=False,
-        js_api=Api(),
     )
     threading.Thread(target=ws_thread, daemon=True).start()
     print('overlay window ready (hidden) pid=%d size=%.2f opacity=%.2f' % (os.getpid(), state['size'], state['opacity']), flush=True)

@@ -1397,7 +1397,8 @@ function initCube() {
     if (Math.abs(e.screenX - _ovDown.x) > 3 || Math.abs(e.screenY - _ovDown.y) > 3) {
       _ovDown = null; _ovDragT = Date.now();
       try {
-        if (window.pywebview && window.pywebview.api && window.pywebview.api.drag_window) window.pywebview.api.drag_window();
+        // ⚠️ 不用 pywebview js_api (会让窗口透明失效 → 白底); 改用本机 HTTP 控制口
+        fetch('http://127.0.0.1:8767/drag', { method: 'POST' }).catch(function () {});
       } catch (_e) {}
     }
   });
