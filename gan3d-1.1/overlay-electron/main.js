@@ -108,10 +108,16 @@ function startDrag() {
   const p0 = screen.getCursorScreenPoint();
   const b = win.getBounds();
   const st = { p: p0, b: b, timer: null, guard: null };
+  console.log('dragstart b=' + JSON.stringify(b) + ' p0=' + JSON.stringify(p0));
   st.timer = setInterval(function () {
     try {
       const p = screen.getCursorScreenPoint();
-      win.setPosition(Math.round(st.b.x + (p.x - st.p.x)), Math.round(st.b.y + (p.y - st.p.y)));
+      const nx = Math.round(st.b.x + (p.x - st.p.x));
+      const ny = Math.round(st.b.y + (p.y - st.p.y));
+      // ⚠ 不能用 setPosition: Windows 125% DPI 缩放下每次调用都会让窗口慢慢变大 (越拖越大)
+      //    用 setBounds 显式给固定 width/height (原尺寸) → 不再增长
+      const sz = winSize();   // 固定用 settings 的 size 算出的尺寸 (避免 DIP 舍入累积: 380→382→…)
+      win.setBounds({ x: nx, y: ny, width: sz[0], height: sz[1] });
     } catch (e) {}
   }, 8);
   st.guard = setTimeout(function () { stopDrag(); }, 20000);
@@ -122,6 +128,7 @@ function stopDrag() {
   clearInterval(dragState.timer);
   clearTimeout(dragState.guard);
   dragState = null;
+  console.log('dragend bounds=' + JSON.stringify(win.getBounds()));
   savePos();
 }
 
