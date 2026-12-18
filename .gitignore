@@ -44,3 +44,12 @@ buffers-cache/
 !/gan3d-1.1/exports/dsh-prompts.json
 !/gan3d-1.1/exports/dsh-commands.json
 !/gan3d-1.1/exports/dsh-info.json
+
+# ── 运行时状态文件 (本机数据, 不入库; 模板见 *.example.json) ──
+/gan3d-1.1/overlay-settings.json
+/gan3d-1.1/bookmarks.json
+/gan3d-1.1/bookmarks-state.json
+/gan3d-1.1/file-table.json
+/gan3d-1.1/slot-groups.json
+/gan3d-1.1/action-library-extra.json
+/gan3d-1.1/overlay-position.json

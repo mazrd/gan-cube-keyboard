@@ -64,6 +64,8 @@ cd gan3d-1.1
 
 ## 文档
 
+- [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — 操作文档（启动/停止 · 悬浮窗 · 数据文件 · 门禁）
+
 - [`gan3d-1.1/README.md`](gan3d-1.1/README.md) — 功能总览、架构、各平台适配
 - [`gan3d-1.1/docs/gestures.md`](gan3d-1.1/docs/gestures.md) — 手势表
 - [`gan3d-1.1/docs/block-model.md`](gan3d-1.1/docs/block-model.md) — 方块模型（`action` 约定）
