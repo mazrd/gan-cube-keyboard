@@ -340,14 +340,19 @@ function initCube() {
       if (/^#[0-9a-fA-F]{3,8}$/.test(c)) return c; } catch(_e){}
     return '#14142a';
   }
-  cubeScene.background = new THREE.Color(themeBgHex());   // 跟随主题 --bg-primary, 无黑边
+  var __ovModeBg = false; try { __ovModeBg = document.documentElement.classList.contains('ov-mode'); } catch (_e) {}
+  if (__ovModeBg) cubeScene.background = null;   // 🪟 浮窗模式: 背景透明 (只画魔方)
+  else cubeScene.background = new THREE.Color(themeBgHex());   // 跟随主题 --bg-primary, 无黑边
   window.cube3dSetThemeBg = function(){ try { if (cubeScene) cubeScene.background.set(themeBgHex()); } catch(_e){} };
   cubeCamera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);   // 🔄 改回透视 (正交实测效果不好, 用户要求恢复)
   cubeCamera.position.set(0, 4.2, 8.2);
   cubeCamera.lookAt(0, 0, 0);
 
   try {
-    cubeRenderer = new THREE.WebGLRenderer({ antialias: true, failIfMajorPerformanceCaveat: false });
+    var __ovMode = false; try { __ovMode = document.documentElement.classList.contains('ov-mode'); } catch (_e) {}
+    // 🪟 浮窗模式 (html.ov-mode ← binder.html?ov=1): alpha 画布 → 背景透明 (只有 3D 魔方本身, 无黑框)
+    cubeRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: __ovMode, failIfMajorPerformanceCaveat: false });
+    if (__ovMode) { try { cubeRenderer.setClearAlpha(0); } catch (_e) {} }
     cubeRenderer.setSize(size, size);
     // 🔎 画质: 至少 2x 超采样 (面板很小, 多铺像素代价低), 上限 3x
     cubeRenderer.setPixelRatio(Math.min(3, Math.max(2, window.devicePixelRatio || 1)));
@@ -476,6 +481,8 @@ function initCube() {
       new THREE.MeshBasicMaterial({ map: _hexTex, side: THREE.BackSide })
     );
     cubeScene.add(_sph);
+    // 🪟 浮窗模式: 隐藏蜂窝球壳墙 + 地面投影 → 背景完全透明, 只留 3D 魔方
+    try { if (document.documentElement.classList.contains('ov-mode')) { _sph.visible = false; _shadow.visible = false; } } catch (_e) {}
     function _wallsRecolor(){ try { paintHexWall(); } catch(_e){} }
     window.__wallsRecolor = _wallsRecolor;
 

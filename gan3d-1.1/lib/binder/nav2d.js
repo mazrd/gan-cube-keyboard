@@ -290,7 +290,7 @@
       if (typeof window.cnbTogglePanel === 'function') window.cnbTogglePanel();
       return;
     }
-    // 🪟 浮窗显示/隐藏 (手势 UU'+1): 由插件客户端处理; 页面本身不动 (别触发多余 render)
+    // 🪟 浮窗显示/隐藏 (手势 R'R+8): 由插件客户端处理; 页面本身不动 (别触发多余 render)
     if (msg && msg.ev === 'toggle-overlay') return;
     if (msg && msg.ev === 'export-slot') {          // 📤 导出(手势 RR'+6 或底栏) 完成 → 刷新列表
       if (Array.isArray(msg.slots)) renderSlots(msg.slots); else loadSlots();

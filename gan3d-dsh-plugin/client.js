@@ -3,7 +3,7 @@
  * =====================================
  * 🪟 屏幕中央半透明浮窗 (不再占 DSH 右侧边栏):
  *   ① ctx.slots 「shell.overlay」挂全屏浮层: 中央面板 (半透明) + iframe 控制页, 默认隐藏 (首次显示才建 iframe)
- *   ② 魔方手势 UU'+2 → 服务端广播 nav ev='toggle-overlay' → 本客户端 WS 收到后 显示/隐藏 浮层
+ *   ② 魔方手势 R'R+8 → 服务端广播 nav ev='toggle-overlay' → 本客户端 WS 收到后 显示/隐藏 浮层
  *   ③ 会话切换不再 openTab; 仍把当前 sessionId 上报 /api/dsh/current (常用信息「当前会话」用)
  *   ④ 焦点交还 (postMessage release-focus) 保持原样
  */
@@ -24,12 +24,12 @@ window.__ModuleLoader__.load({
       zh: {
         title: '魔方键盘',
         reload: '刷新页面',
-        hide: '隐藏 (手势 UU\'1)',
+        hide: '隐藏 (手势 R\'R+8)',
       },
       en: {
         title: 'Cube keyboard',
         reload: 'Reload page',
-        hide: 'Hide (gesture UU\'1)',
+        hide: 'Hide (gesture R\'R+8)',
       },
     };
 
@@ -73,10 +73,13 @@ window.__ModuleLoader__.load({
       return h('i', { style: { display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: color, marginRight: 6, flexShrink: 0 } });
     }
 
-    /** 浮窗开关状态 (屏幕中央, 半透明) — 由魔方手势 UU'+2 经服务端 WS nav ev='toggle-overlay' 切换 */
+    /** 浮窗开关 + 外观设置 (物理屏幕中央, 透明背景只显示 3D 魔方) — 手势 R'R+8 经服务端 WS nav ev='toggle-overlay' 切换 */
     const OV = {
       visible: false,
+      size: 0.34,      // 缩放: 相对 760×780 基准 (1/3 ≈ 0.333)
+      opacity: 0.88,   // 透明度
       subs: new Set(),
+      cfgSubs: new Set(),
       set(v) {
         const nv = !!v;
         if (OV.visible === nv) return;
@@ -84,23 +87,68 @@ window.__ModuleLoader__.load({
         OV.subs.forEach((fn) => { try { fn(nv); } catch (e) {} });
       },
       toggle() { OV.set(!OV.visible); },
+      setCfg(size, opacity) {
+        var ch = false;
+        if (typeof size === 'number' && isFinite(size)) { var s1 = Math.min(1.5, Math.max(0.1, size)); if (s1 !== OV.size) { OV.size = s1; ch = true; } }
+        if (typeof opacity === 'number' && isFinite(opacity)) { var o1 = Math.min(1, Math.max(0.1, opacity)); if (o1 !== OV.opacity) { OV.opacity = o1; ch = true; } }
+        if (ch) OV.cfgSubs.forEach((fn) => { try { fn(); } catch (e) {} });
+      },
       subscribe(fn) {
         OV.subs.add(fn);
         try { fn(OV.visible); } catch (e) {}
         return () => { try { OV.subs.delete(fn); } catch (e) {} };
       },
+      subscribeCfg(fn) {
+        OV.cfgSubs.add(fn);
+        try { fn(); } catch (e) {}
+        return () => { try { OV.cfgSubs.delete(fn); } catch (e) {} };
+      },
     };
     try { window.__ganCubeOverlay = OV; } catch (e) {}   // 调试: window.__ganCubeOverlay.toggle()
 
-    /** 🪟 屏幕中央半透明浮窗 — 只显示 3D 魔方区域 (iframe 加载 binder.html?ov=1: 无边框/无标题栏/无按钮面板);
-     *  手势 UU'+2 显示/隐藏; 隐藏时 display:none → iframe 暂停渲染, 省 CPU/内存。
-     *  需要设置参数 → 看完整网页 http://127.0.0.1:8765/binder.html (带按钮面板; 与浮窗同源同一份状态, WS 同步)。 */
+    /** 🪟 浮窗 — 物理屏幕中央, 透明背景只显示 3D 魔方 (iframe 加载 binder.html?ov=1: 无边框/无标题栏/无按钮面板);
+     *  手势 R'R+8 显示/隐藏; 隐藏时 display:none → iframe 暂停渲染, 省 CPU/内存。
+     *  尺寸/透明度由服务端 /api/overlay/settings (后台管理面板可调) + WS ev='overlay-settings' 实时生效。
+     *  需要设置参数 → 看完整网页 http://127.0.0.1:8765/binder.html (带按钮面板)。 */
     function CubeOverlay() {
       const [visible, setVisible] = useState(OV.visible);
       const [render, setRender] = useState(OV.visible);
       const [booted, setBooted] = useState(false);
+      const [, bumpCfg] = useState(0);
+      const [off, setOff] = useState([0, 0]);
+      const rootRef = useRef(null);
+      const offRef = useRef([0, 0]);
 
       useEffect(() => OV.subscribe(setVisible), []);
+      useEffect(() => OV.subscribeCfg(() => bumpCfg(n => n + 1)), []);
+
+      // 📍 对齐「物理屏幕中央」: DSH 的 shell.overlay 容器可能只在主内容列里 (不是整个窗口) →
+      //    用根元素的实际矩形中心算: 屏幕可用区中心(换算到 viewport 坐标) − 根元素当前中心
+      useEffect(() => {
+        const upd = () => {
+          try {
+            const el = rootRef.current;
+            if (!el) return;
+            const prev = offRef.current;
+            const r = el.getBoundingClientRect();
+            const curCx = r.left + r.width / 2 - prev[0];   // 去掉此前 translate 的布局中心
+            const curCy = r.top + r.height / 2 - prev[1];
+            const s = window.screen || {};
+            const sw = s.availWidth || s.width || window.innerWidth;
+            const sh = s.availHeight || s.height || window.innerHeight;
+            const wx = (typeof window.screenX === 'number') ? window.screenX : (window.screenLeft || 0);
+            const wy = (typeof window.screenY === 'number') ? window.screenY : (window.screenTop || 0);
+            const tx = (s.availLeft || 0) + sw / 2 - wx;
+            const ty = (s.availTop || 0) + sh / 2 - wy;
+            const nx = Math.round(tx - curCx), ny = Math.round(ty - curCy);
+            if (nx !== prev[0] || ny !== prev[1]) { offRef.current = [nx, ny]; setOff([nx, ny]); }
+          } catch (e) {}
+        };
+        upd();
+        window.addEventListener('resize', upd);
+        const timer = setInterval(upd, 2000);   // 窗口被拖动时 resize 不一定触发 → 轮询
+        return () => { clearInterval(timer); window.removeEventListener('resize', upd); };
+      }, [booted]);
 
       useEffect(() => {
         if (visible) {
@@ -114,29 +162,35 @@ window.__ModuleLoader__.load({
 
       if (!booted && !visible) return null;   // 从未显示过 → 完全不渲染 (不加载 iframe)
 
+      const ovW = Math.round(760 * OV.size);
+      const ovH = Math.round(780 * OV.size);
+
       return h('div', {
+        ref: rootRef,
         id: 'gan-cube-overlay-root',
         'data-open': visible ? '1' : '0',
         style: {
           position: 'fixed', inset: 0, display: render ? 'flex' : 'none',
           alignItems: 'center', justifyContent: 'center',
           pointerEvents: 'none', opacity: visible ? 1 : 0, transition: 'opacity .16s ease',
+          transform: 'translate(' + off[0] + 'px,' + off[1] + 'px)',
         },
       }, h('div', {
         id: 'gan-cube-overlay-panel',
         style: {
           pointerEvents: 'auto',
-          width: 'min(760px, 92vw)', height: 'min(780px, 88vh)',
+          width: 'min(' + ovW + 'px, 92vw)', height: 'min(' + ovH + 'px, 88vh)',
           display: 'flex', flexDirection: 'column',
           border: 'none', outline: 'none', background: 'transparent', boxShadow: 'none',
           overflow: 'hidden', borderRadius: 0,
-          opacity: 0.88,   // 半透明 (只是 3D 区域本身, 没有边框/标题栏/按钮)
+          opacity: OV.opacity,   // 可调透明度 (背景完全透明: 只剩 3D 魔方本身)
         },
       },
         h('iframe', {
           key: 'ov',
           src: PAGE + '?ov=1',
           title: 'GAN cube keyboard (3D only)',
+          allowTransparency: 'true',
           style: { flex: 1, width: '100%', height: '100%', minHeight: 0, border: 'none', background: 'transparent', display: 'block' },
         }),
       ));
@@ -277,6 +331,11 @@ window.__ModuleLoader__.load({
               .catch(() => {});
           };
 
+          // 🎚 浮窗外观设置 (尺寸/透明度) — 进页面先取一次; 之后靠 WS overlay-settings 实时推送
+          try {
+            fetch(BASE + '/api/overlay/settings').then(r => r.json()).then(j => { if (j && j.ok) OV.setCfg(j.size, j.opacity); }).catch(() => {});
+          } catch (e) {}
+
           const connect = () => {
             if (closing) return;
             try {
@@ -290,7 +349,8 @@ window.__ModuleLoader__.load({
                 const m = JSON.parse(ev.data);
                 if (m && m.type === 'dsh-cycle') cycle(m.dir === 'prev' ? 'prev' : 'next');
                 else if (m && m.type === 'dsh-open' && typeof m.id === 'string' && /^session-/.test(m.id)) openById(m.id);
-                else if (m && m.type === 'nav' && m.ev === 'toggle-overlay') OV.toggle();   // 🪟 手势 UU'+2 → 显示/隐藏浮窗
+                else if (m && m.type === 'nav' && m.ev === 'toggle-overlay') OV.toggle();   // 🪟 手势 R'R+8 → 显示/隐藏浮窗
+                else if (m && m.type === 'nav' && m.ev === 'overlay-settings') OV.setCfg(m.size, m.opacity);   // 面板调尺寸/透明度 → 实时生效
               } catch (e) {}
             };
             socket.onclose = () => { if (!closing) retryTimer = setTimeout(connect, 5000); };

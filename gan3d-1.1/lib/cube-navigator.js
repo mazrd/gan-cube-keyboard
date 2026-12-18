@@ -650,9 +650,10 @@
               r.event = 'work';
               r.snapshot = snapshot(); return r;
             }
-            // 🧠 8 = 哲学阐释 (问 pi: 当前方块词汇的哲学解释 → 写成子体)
+            // 🪟 8 = 显示/隐藏 魔方键盘浮窗 (屏幕中央, 透明背景只显示 3D 魔方; 插件客户端收到 toggle-overlay 切换)
+            //   ⚠️ 原「哲学阐释」的 R'R+8 让位给浮窗开关 (用户要求: R'R+8 控制显示和隐藏)
             if (vd === 8) {
-              r.event = 'philosophy';
+              r.event = 'toggle-overlay';
               r.face = curFace(); r.block = curSelected(); r.selected = curSelected();
               r.snapshot = snapshot(); return r;
             }
@@ -684,10 +685,7 @@
           if (state.tokBuf.length >= 2) {
             var jd = cmdDigit(state.tokBuf[0], state.tokBuf[1]);
             state.tokBuf = []; state.awaitJump = false; state.partialStart = null;
-            // 🪟 数字2 = 显示/隐藏 魔方键盘浮窗 (屏幕中央, 半透明; 插件客户端收到 toggle-overlay 切换)
-            //    ⚠️ 用 2 不用 1: UU'+1 (UU'UU) 已被 ESC 和弦 (NAV_KEY_CHORDS) 占用
-            if (jd === 2) { r.event = 'toggle-overlay'; r.snapshot = snapshot(); return r; }
-            if (jd <= 2) { r.event = 'invalid'; r.snapshot = snapshot(); return r; }   // 数字1 保留
+            if (jd <= 2) { r.event = 'invalid'; r.snapshot = snapshot(); return r; }   // 数字1、2 保留 (浮窗已改为 R'R+8)
             var lv = Math.max(0, Math.min(jd - 3, state.stack.length - 1));   // 数字3-9 → 第1-7层, 超深钳到当前层
             while (state.stack.length - 1 > lv) state.stack.pop();
             state.cmd = { name: 'jump-layer', digit: jd };

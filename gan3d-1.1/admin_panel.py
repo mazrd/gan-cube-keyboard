@@ -228,10 +228,10 @@ def stop_ble():
 
 
 def gesture_overlay():
-    """模拟手势 UU'+2 (U U' U U') → 服务端广播 toggle-overlay → DSH 浮窗显示/隐藏"""
+    """模拟手势 R'R+8 (R' R D' D') → 服务端广播 toggle-overlay → DSH 浮窗显示/隐藏"""
     if not api_json('/status', timeout=1.0):
         return {'ok': False, 'message': '服务未运行, 无法发手势'}
-    seq = ['U', "U'", 'U', "U'"]
+    seq = ["R'", 'R', "D'", "D'"]
     evs = []
     time.sleep(0.45)      # 和弦检测要求起步前停顿 >350ms
     for mv in seq:
@@ -239,7 +239,7 @@ def gesture_overlay():
         evs.append((r or {}).get('event'))
         time.sleep(0.12)
     ok = bool(evs) and evs[-1] == 'toggle-overlay'
-    return {'ok': ok, 'message': ('已发送手势 UU\'+2 → 浮窗切换' if ok else '手势事件: %s' % evs), 'events': evs}
+    return {'ok': ok, 'message': ('已发送手势 R\'R+8 → 浮窗切换' if ok else '手势事件: %s' % evs), 'events': evs}
 
 
 def do_action(name):
@@ -274,7 +274,8 @@ def build_state():
     srv = find_procs('server')
     blep = find_procs('ble')
     out = {'ts': time.time(), 'server': {'online': bool(st and st.get('ok')), 'procs': srv},
-           'bleProcs': blep, 'ble': ble_status, 'mem': (mem or {}).get('answer') if mem else None}
+           'bleProcs': blep, 'ble': ble_status, 'mem': (mem or {}).get('answer') if mem else None,
+           'overlay': api_json('/api/overlay/settings', timeout=1.5)}
     if st:
         cn = st.get('cubeNav') or {}
         out['status'] = {
@@ -333,6 +334,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({'ok': True, 'text': CONFIG.read_text(encoding='utf-8')})
             except Exception as e:
                 return self._json({'ok': False, 'error': str(e)})
+        if u.path == '/api/overlay/settings':
+            j = api_json('/api/overlay/settings', timeout=1.5)
+            return self._json(j if j else {'ok': False, 'error': 'server offline'})
         if u.path == '/api/whoami':
             return self._json({'ok': True, 'here': str(HERE), 'psutil': bool(psutil),
                                'python': sys.version.split()[0], 'pid': os.getpid()})
@@ -352,6 +356,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(do_action(name))
             except Exception as e:
                 return self._json({'ok': False, 'message': str(e)})
+        if u.path == '/api/overlay/settings':
+            j = api_json('/api/overlay/settings', data=body, timeout=2.0)
+            return self._json(j if j else {'ok': False, 'error': 'server offline'})
         if u.path == '/api/config':
             text = body.get('text')
             if not isinstance(text, str):
@@ -450,12 +457,26 @@ button.primary{color:#9fe8c8;border-color:#2b6b52}
 
   <section class="card">
     <h2>③ 快捷操作</h2>
-    <div class="mini" style="margin-bottom:8px">浮窗显示/隐藏 = 手势 <b style="color:#cfe0f5">UU'+2</b>（U、U'、U、U'）—— 这里发 4 个 /nav-move 模拟（BLE 连上后直接转魔方即可）。<br>屏幕中央的浮窗 = <b>只显示 3D 魔方区域</b>（无边框、无按钮）；要设置参数 → 看上面内嵌的「3D 魔方网页」（带按钮面板，状态与浮窗同步）。</div>
+    <div class="mini" style="margin-bottom:8px">浮窗显示/隐藏 = 手势 <b style="color:#cfe0f5">R'R+8</b>（R'、R、D'、D'）—— 这里发 4 个 /nav-move 模拟（BLE 连上后直接转魔方即可）。<br>屏幕中央的浮窗 = <b>透明背景只显示 3D 魔方</b>（无边框、无黑框、无按钮）；要设置参数 → 看上面内嵌的「3D 魔方网页」（带按钮面板，状态与浮窗同步）。</div>
     <div class="btns">
       <button class="primary" onclick="act('overlay-toggle')">🪟 显示 / 隐藏浮窗</button>
       <button onclick="location.reload()">↻ 刷新面板</button>
     </div>
     <div id="memline" style="margin-top:10px">—</div>
+  </section>
+
+  <section class="card">
+    <h2>🎚 浮窗外观 <span class="mini">实时生效 · 存 overlay-settings.json</span></h2>
+    <div class="kv"><span>大小</span><b><span id="ov-size-val">34%</span></b></div>
+    <input type="range" id="ov-size" min="10" max="150" step="1" value="34" style="width:100%" oninput="document.getElementById('ov-size-val').textContent=this.value+'%'">
+    <div class="kv" style="margin-top:8px"><span>透明度</span><b><span id="ov-op-val">88%</span></b></div>
+    <input type="range" id="ov-op" min="10" max="100" step="1" value="88" style="width:100%" oninput="document.getElementById('ov-op-val').textContent=this.value+'%'">
+    <div class="btns">
+      <button class="primary" onclick="saveOverlay()">💾 应用</button>
+      <button onclick="loadOverlay()">↻ 重新读取</button>
+      <span class="mini" id="ov-msg"></span>
+    </div>
+    <div class="mini" style="margin-top:6px">大小 100% = 760×780 基准（默认 34% ≈ 1/3；10%–150%）；透明度 100% = 完全不透明。</div>
   </section>
 
   <section class="card" style="grid-column:1/-1">
@@ -492,6 +513,7 @@ async function refresh(){
   try{
     const r = await fetch('/api/state', {cache:'no-store'});
     state = await r.json();
+    if (!ovLoaded && state.overlay && state.overlay.ok) { setOvSliders(state.overlay.size, state.overlay.opacity); ovLoaded = true; }
     const s = state.server||{}, st = state.status||{}, ble = state.ble||{}, bp=(state.bleProcs||[])[0], sp=(s.procs||[])[0];
     const online = !!s.online;
     $('badge-srv').className = 'badge ' + (online?'ok':'bad');
@@ -540,8 +562,24 @@ async function saveConfig(){
     const j = await r.json(); toast(j.message||j.error||'完成');
   }catch(e){ toast('保存失败: '+e); }
 }
+let ovLoaded = false;
+function setOvSliders(size, op){
+  $('ov-size').value = Math.round(size*100); $('ov-size-val').textContent = Math.round(size*100)+'%';
+  $('ov-op').value = Math.round(op*100); $('ov-op-val').textContent = Math.round(op*100)+'%';
+}
+async function loadOverlay(){
+  try{ const j = await (await fetch('/api/overlay/settings',{cache:'no-store'})).json();
+    if (j && j.ok) { setOvSliders(j.size, j.opacity); ovLoaded = true; } }catch(e){}
+}
+async function saveOverlay(){
+  try{
+    const j = await (await fetch('/api/overlay/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({size:+$('ov-size').value/100, opacity:+$('ov-op').value/100})})).json();
+    if (j && j.ok) { $('ov-msg').textContent = '已应用 ' + Math.round(j.size*100) + '% / ' + Math.round(j.opacity*100) + '%'; setOvSliders(j.size, j.opacity); }
+    else $('ov-msg').textContent = '失败: ' + JSON.stringify(j && (j.error||j));
+  }catch(e){ $('ov-msg').textContent = '失败 '+e; }
+}
 setInterval(refresh, 2000); refresh();
-setInterval(()=>{ if($('autolog').checked) loadLog(); }, 3000); loadLog(); loadConfig();
+setInterval(()=>{ if($('autolog').checked) loadLog(); }, 3000); loadLog(); loadConfig(); loadOverlay();
 </script>
 </body></html>'''
 

@@ -4318,6 +4318,25 @@ function broadcast(msg) {
     });
 }
 
+// ── 🪟 浮窗外观设置: {size: 相对 760×780 基准的缩放 (默认 ≈1/3), opacity: 0.88} — 存 overlay-settings.json
+const OVERLAY_SETTINGS_FILE = path.join(__dirname, 'overlay-settings.json');
+let __overlaySettings = null;
+function getOverlaySettings() {
+    if (__overlaySettings) return __overlaySettings;
+    const s = { size: 0.34, opacity: 0.88 };
+    try {
+        const j = JSON.parse(fs.readFileSync(OVERLAY_SETTINGS_FILE, 'utf8'));
+        if (j && typeof j.size === 'number' && isFinite(j.size)) s.size = Math.min(1.5, Math.max(0.1, j.size));
+        if (j && typeof j.opacity === 'number' && isFinite(j.opacity)) s.opacity = Math.min(1, Math.max(0.1, j.opacity));
+    } catch (e) {}
+    __overlaySettings = s;
+    return s;
+}
+function saveOverlaySettings(v) {
+    __overlaySettings = v;
+    try { fs.writeFileSync(OVERLAY_SETTINGS_FILE, JSON.stringify(v, null, 2), 'utf8'); } catch (e) {}
+}
+
 // 🎯 打字前先让客户端把焦点交还给 DSH 输入框
 //    SendKeys 打进「当前焦点窗口」; 执行方块时焦点常在魔方页(iframe)里 →
 //    先广播 focus-composer, 客户端 postMessage 给插件把焦点还给对话框, 180ms 后再打。
@@ -4780,6 +4799,34 @@ const server = http.createServer((req, res) => {
         } catch (e) { status.ok = false; }
         res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
         res.end(JSON.stringify(status));
+        return;
+    }
+
+    // ── 🪟 浮窗外观设置 (size / opacity): 后台管理面板可调, 改后广播给所有页面实时生效 ──
+    if (req.url === '/api/overlay/settings' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify(Object.assign({ ok: true }, getOverlaySettings())));
+        return;
+    }
+    if (req.url === '/api/overlay/settings' && req.method === 'POST') {
+        let body = '';
+        req.on('data', c => { body += c; });
+        req.on('end', () => {
+            try {
+                let data = {}; try { data = JSON.parse(body || '{}'); } catch (e) {}
+                const cur = getOverlaySettings();
+                const next = { size: cur.size, opacity: cur.opacity };
+                if (data.size != null) { const n = Number(data.size); if (isFinite(n)) next.size = Math.min(1.5, Math.max(0.1, n)); }
+                if (data.opacity != null) { const n = Number(data.opacity); if (isFinite(n)) next.opacity = Math.min(1, Math.max(0.1, n)); }
+                saveOverlaySettings(next);
+                try { broadcast({ type: 'nav', ev: 'overlay-settings', size: next.size, opacity: next.opacity }); } catch (e) {}
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+                res.end(JSON.stringify(Object.assign({ ok: true }, next)));
+            } catch (e) {
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+                res.end(JSON.stringify({ ok: false, error: String(e && e.message || e) }));
+            }
+        });
         return;
     }
 
