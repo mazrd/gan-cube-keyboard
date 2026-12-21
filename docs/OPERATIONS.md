@@ -51,7 +51,13 @@ curl -X POST http://127.0.0.1:8766/api/action -H "Content-Type: application/json
 - 悬浮窗控制口 8767：
   - `GET /state` → `{ok,visible,size,opacity,pos,pid,hwnd}`；`GET /ping`
   - `POST /show` `/hide` `/toggle` `/reload` `/quit` `/drag` `/dragend`
-- **卡死 / 拖不动 → 重启悬浮窗**：管理面板「系统悬浮窗 → ■ 停止 → ▶ 启动」，或：
+- **拖不动但窗口还在 → 先重载页面（不用重启）**：`/state` 有响应、`POST 8767/drag` 有 log，但拖拽没反应 → 是渲染页的鼠标监听卡住了。`POST http://127.0.0.1:8767/reload` 重载 `binder.html?ov=1` 即可恢复（窗口尺寸/透明度不变），重载后再试拖拽即可：
+
+```powershell
+curl -X POST http://127.0.0.1:8767/reload
+```
+
+- **卡死 / 重载后仍拖不动 → 重启悬浮窗**：管理面板「系统悬浮窗 → ■ 停止 → ▶ 启动」，或：
 
 ```powershell
 curl -X POST http://127.0.0.1:8767/quit
