@@ -4471,7 +4471,7 @@ function __dshGetCountWorker() {
                 if (typeof m.count === 'number') {
                     // v:2 = 含执行状态 (turnOpen) + 首条用户消息 (firstUser) — 老缓存视为不完整
                     __dshCountCache.set(p.sid, { key: p.key, v: 2, n: m.count, firstUser: m.firstUser || '', turnOpen: (typeof m.turnOpen === 'boolean') ? m.turnOpen : null, mt: p.mt || 0,
-                        createdAt: m.createdAt || 0, lastPromptAt: m.lastPromptAt || 0, turns: m.turns || 0, origin: m.origin || '' });
+                        createdAt: m.createdAt || 0, lastPromptAt: m.lastPromptAt || 0, turns: m.turns || 0, origin: m.origin || '', title: m.title || '' });
                     if (__dshCountCache.size > 400) { try { __dshCountCache.delete(__dshCountCache.keys().next().value); } catch (e) {} }
                     // 元数据也由 worker 顺带提取 (title/cwd) → 主线程零同步解压
                     if (m.title || m.cwd) {
@@ -4595,6 +4595,103 @@ function __dshUpdateSessionBlock(sid) {
         }
     } catch (e) {}
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 🕘 最近会话缓冲区 (槽6, exports/dsh-recent.json) 定时重排
+//    — 与 DSH 侧边栏「最近更新」同规则: 隐藏已归档/空白/subagent·side, 置顶在前,
+//      其余 updatedAt = max(createdAt, lastPromptAt) 降序; 标题 = 最新 session/title, 空→未命名
+//    — 每 15s 检查: 会话文件变 → __dshCountKick 让 worker 算 → 算完重排 (就地更新, 不打断导航)
+// ═══════════════════════════════════════════════════════════════════════════
+const DSH_RECENT_FILE = path.join(__dirname, 'exports', 'dsh-recent.json');
+let __dshRecentSig = '';
+let __dshRecentBusy = false;
+let __dshRecentLast = 0;
+
+function __dshRecentSlot() {
+    for (let n = 2; n <= BUFFER_TOTAL; n++) {
+        try { const f = bufferSlotFile(n); if (f && path.resolve(f) === path.resolve(DSH_RECENT_FILE)) return n; } catch (e) {}
+    }
+    return 0;
+}
+function __dshRecentRows() {
+    const sdir = path.join(platform.homeDir(), '.dsh', 'sessions');
+    const out = [];
+    let dirs = []; try { dirs = fs.readdirSync(sdir); } catch (e) { return out; }
+    for (const d of dirs) {
+        const fp = path.join(sdir, d);
+        let sds = []; try { sds = fs.readdirSync(fp); } catch (e) { continue; }
+        for (const sd of sds) {
+            if (!sd.startsWith('session-')) continue;
+            const sp = path.join(fp, sd);
+            let zf = null;
+            try { for (const f of fs.readdirSync(sp)) if (/^session(\.v\d+)?\.jsonl\.zstd$/i.test(f)) { zf = path.join(sp, f); break; } } catch (e) { continue; }
+            if (!zf) continue;
+            let key = zf; try { const st = fs.statSync(zf); key = zf + '@' + Math.round(st.mtimeMs) + ':' + st.size; } catch (e) {}
+            const c = __dshCountCache.get(sd);
+            if (!(c && c.key === key && c.v === 2)) { try { __dshCountKick(sd, zf, key); } catch (e) {} }
+            // 用已有缓存 (即使 key 变了=正在重算, 也先用旧值顶一轮; 下一轮用新值重排)
+            out.push({ sid: sd, key: key, c: (c && c.v === 2) ? c : null });
+        }
+    }
+    return out;
+}
+function __dshRecentSync() {
+    if (__dshRecentBusy) return;
+    const slot = __dshRecentSlot();
+    if (!slot) return;
+    __dshRecentBusy = true;
+    try {
+        const rows = __dshRecentRows();
+        if (rows.some(r => !r.c)) return;   // 还有会话从没算过 → 等 worker 回一轮
+        let arch = new Set(), pins = [];
+        try { const w = JSON.parse(fs.readFileSync(path.join(platform.homeDir(), '.dsh', 'storages', 'workspace.json'), 'utf8')); const g = w.global || {}; arch = new Set(g.archivedSessionIds || []); pins = g.pinnedSessionIds || []; } catch (e) {}
+        const vis = rows.filter(r => r.c && !arch.has(r.sid) && (r.c.turns || 0) > 0 && r.c.origin !== 'subagent' && r.c.origin !== 'side');
+        const upd = (r) => Math.max(r.c.createdAt || 0, r.c.lastPromptAt || 0);
+        const byRec = (a, b) => (upd(b) - upd(a)) || (a.sid < b.sid ? -1 : 1);
+        const pinSet = new Set(pins);
+        const pinRows = pins.map(id => vis.find(r => r.sid === id)).filter(Boolean);
+        const sorted = pinRows.concat(vis.filter(r => !pinSet.has(r.sid)).sort(byRec)).slice(0, 54);
+        if (!sorted.length) return;   // 统计还没准备好 → 别把树刷空
+        const blocks = sorted.map(r => {
+            // ⚠ 活跃会话文件在写 → key(mtime+size) 可能瞬间变 → 用同一回包里的 c.title (不依赖 __dshMetaCache 的 key 命中)
+            const mm = __dshMetaCache.get(r.key) || {};
+            const lab = String(r.c.title || mm.title || '').trim() || ((r.c.turns || 0) > 0 ? '未命名' : '新会话');
+            const b = { type: 'action', label: lab, action: '/api/dsh/switch?id=' + r.sid };
+            const run = __dshRunning(r.c);
+            if (run === true) b.dot = 'yellow'; else if (run === false) b.dot = 'red';
+            return b;
+        });
+        const sig = JSON.stringify(blocks.map(b => [b.label, b.action, b.dot || '']));
+        if (sig === __dshRecentSig) return;
+        const FK = ['U', 'D', 'F', 'B', 'R', 'L'];
+        const faces = {};
+        let bi = 0;
+        for (const fk of FK) { faces[fk] = []; for (let k = 0; k < 9; k++) faces[fk].push(blocks[bi++] || { type: 'empty', label: '' }); }
+        const label = '🕘 最近会话 (' + sorted.length + ')';
+        if (activeBufferSlot() === slot) {
+            const root = cubeNavigator && cubeNavigator.exportNavState ? cubeNavigator.exportNavState().root : null;
+            if (root && root.faces) {
+                for (const fk of FK) root.faces[fk] = faces[fk];
+                if (!root.meta) root.meta = {};
+                root.meta.label = label;
+                const treeSer = cubeNavigator.serialize();
+                try { fs.writeFileSync(bufferCachePath(slot), JSON.stringify({ label: label, tree: treeSer, source: DSH_RECENT_FILE, ts: Date.now() }, null, 2)); } catch (e) {}
+                try { fs.writeFileSync(DSH_RECENT_FILE, JSON.stringify({ file: 'exports/dsh-recent.json', tree: treeSer, ts: Date.now() }, null, 2)); } catch (e) {}
+                const top = treeSwaps[treeSwaps.length - 1];
+                if (top) { top.saved = cubeNavigator.exportNavState(); top.dirty = false; }
+                broadcast({ type: 'cube-tree-refresh' });
+            }
+        } else {
+            const tree = { meta: { label: label, kind: 'root' }, faces: faces };
+            try { fs.writeFileSync(bufferCachePath(slot), JSON.stringify({ label: label, tree: tree, source: DSH_RECENT_FILE, ts: Date.now() }, null, 2)); } catch (e) {}
+            try { fs.writeFileSync(DSH_RECENT_FILE, JSON.stringify({ file: 'exports/dsh-recent.json', tree: tree, ts: Date.now() }, null, 2)); } catch (e) {}
+        }
+        __dshRecentSig = sig;
+        console.log('[DSH-RECENT] 定时重排 → ' + sorted.length + ' 条 · ' + blocks.slice(0, 3).map(b => b.label).join(' | '));
+    } catch (e) { try { console.log('[DSH-RECENT] ERR ' + e.message); } catch (e2) {} }
+    finally { __dshRecentBusy = false; }
+}
+setInterval(function () { try { if (Date.now() - __dshRecentLast < 15000) return; __dshRecentLast = Date.now(); __dshRecentSync(); } catch (e) { try { console.log('[DSH-RECENT] TICK-ERR ' + e.message); } catch (e2) {} } }, 5000);
 
 const server = http.createServer((req, res) => {
 
