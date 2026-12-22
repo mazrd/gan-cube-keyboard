@@ -61,9 +61,13 @@ function readSessionStats(dir) {
     pos = i + 4;
     try { text += zlib.zstdDecompressSync(buf.slice(i, n)).toString('utf8'); frames++; } catch (e) {}
   }
-  let createdAt = 0, lastPromptAt = 0, turns = 0, origin = '';
+  let createdAt = 0, lastPromptAt = 0, turns = 0, origin = '', title = '';
   for (const line of text.split('\n')) {
     if (!line) continue;
+    // 标题 = 最新 session/title 事件 (last-wins; DSH 侧边栏显示的就是它, 空则显示「未命名」)
+    if (line.indexOf('"session/title"') >= 0) {
+      try { const o = JSON.parse(line); if (o.type === 'session/title' && o.data && o.data.title) title = String(o.data.title); } catch (e) {}
+    }
     if (!createdAt && line.indexOf('"type":"session"') >= 0) {
       try { const o = JSON.parse(line); if (o.type === 'session') { createdAt = o.createdAt || 0; if (o.origin) origin = String(o.origin); } } catch (e) {}
     }
@@ -75,7 +79,7 @@ function readSessionStats(dir) {
       } catch (e) {}
     }
   }
-  return { createdAt, lastPromptAt, updatedAt: Math.max(createdAt, lastPromptAt), turns, origin };
+  return { createdAt, lastPromptAt, updatedAt: Math.max(createdAt, lastPromptAt), turns, origin, title };
 }
 
 function decodeName(s) {
@@ -145,6 +149,13 @@ function labelOf(s, meta) {
   return t.replace(/\s+/g, ' ').trim();
 }
 
+/** DSH 侧边栏的显示文本 (client-ui-workspace displayTitle): blank→「新会话」, 空标题→「未命名」, 否则最新 title */
+function sidebarLabel(st) {
+  const t = String((st && st.title) || '').trim();
+  if (t) return t;
+  return ((st && st.turns) || 0) > 0 ? '未命名' : '新会话';
+}
+
 /** 取全部会话 (扁平): {id,title,created,folder} + 计算 label */
 async function fetchSessions() {
   if (process.argv.includes('--offline')) return scanOffline();
@@ -154,11 +165,10 @@ async function fetchSessions() {
   for (const f of data.folders || []) {
     for (const s of f.sessions || []) {
       const dir = path.join(SESS_ROOT, f.key || '', s.id);
-      const meta = readSessionMeta(dir);
       const st = readSessionStats(dir) || {};
       out.push(Object.assign({
-        id: s.id, title: s.title || '', created: s.created || 0,
-        folder: decodeName(f.name), label: labelOf(s, meta),
+        id: s.id, title: st.title || s.title || '', created: s.created || 0,
+        folder: decodeName(f.name), label: sidebarLabel(st),
       }, st));
     }
   }
@@ -180,10 +190,9 @@ function scanOffline() {
     for (const sd of sds) {
       if (!sd.startsWith('session-')) continue;
       let smt; try { smt = fs.statSync(path.join(fp, sd)); } catch (e) { continue; }
-      const meta = readSessionMeta(path.join(fp, sd));
       const s = { id: sd, title: '', created: smt.mtimeMs };
       const st = readSessionStats(path.join(fp, sd)) || {};
-      out.push(Object.assign({ folder: decoded, label: labelOf(s, meta) }, s, st));
+      out.push(Object.assign({ folder: decoded, label: sidebarLabel(st) }, s, st, { created: st.createdAt || smt.mtimeMs }));
     }
   }
   return out;

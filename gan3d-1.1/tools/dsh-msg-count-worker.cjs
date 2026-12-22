@@ -38,8 +38,9 @@ function countMessages(file) {
     if (!createdAt && line.indexOf('"type":"session"') >= 0) {
       try { const o = JSON.parse(line); if (o.type === 'session') { createdAt = o.createdAt || 0; if (o.origin) origin = String(o.origin); if (!cwd && o.cwd) cwd = String(o.cwd); } } catch (e) {}
     }
-    if (!title && line.indexOf('"session/title"') >= 0) {
-      try { const o = JSON.parse(line); if (o.data && o.data.title) title = String(o.data.title); } catch (e) {}
+    // 标题 = 最新 session/title 事件 (last-wins: fallback → LLM 生成 → 用户改名 依次覆盖; DSH 侧边栏同款)
+    if (line.indexOf('"session/title"') >= 0) {
+      try { const o = JSON.parse(line); if (o.type === 'session/title' && o.data && o.data.title) title = String(o.data.title); } catch (e) {}
     }
     if (!cwd && line.indexOf('"cwd"') >= 0) {
       try { const o = JSON.parse(line); if (o.cwd) cwd = String(o.cwd); } catch (e) {}
