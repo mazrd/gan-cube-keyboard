@@ -105,15 +105,22 @@ function applySettings(size, opacity) {
 // 🖱 左键拖拽: 轮询 global cursor (Electron screen.getCursorScreenPoint, DIP 坐标与 setPosition 一致)
 function startDrag() {
   if (!win || dragState) return;
-  const p0 = screen.getCursorScreenPoint();
   const b = win.getBounds();
-  const st = { p: p0, b: b, timer: null, guard: null };
-  console.log('dragstart b=' + JSON.stringify(b) + ' p0=' + JSON.stringify(p0));
+  const st = { p0: null, b: b, timer: null, guard: null, moved: false };
+  console.log('dragstart b=' + JSON.stringify(b));
   st.timer = setInterval(function () {
     try {
       const p = screen.getCursorScreenPoint();
-      const nx = Math.round(st.b.x + (p.x - st.p.x));
-      const ny = Math.round(st.b.y + (p.y - st.p.y));
+      // 📍 首次 tick 才记基准: hookWindowMessage 回调里 getCursorScreenPoint 读数滞后 ~20px,
+      //    直接当 p0 会把「单击」误判成拖动(窗口被挪走)。按下后 8ms 鼠标静止, 读数才准。
+      if (!st.p0) { st.p0 = p; return; }
+      const nx = Math.round(st.b.x + (p.x - st.p0.x));
+      const ny = Math.round(st.b.y + (p.y - st.p0.y));
+      // 🖱 位移阈值: 按下后 <4px 视为单击(不挪窗口, 免得点击选块时窗口抖动)
+      if (!st.moved) {
+        if (Math.abs(p.x - st.p0.x) < 4 && Math.abs(p.y - st.p0.y) < 4) return;
+        st.moved = true;
+      }
       // ⚠ 不能用 setPosition: Windows 125% DPI 缩放下每次调用都会让窗口慢慢变大 (越拖越大)
       //    用 setBounds 显式给固定 width/height (原尺寸) → 不再增长
       const sz = winSize();   // 固定用 settings 的 size 算出的尺寸 (避免 DIP 舍入累积: 380→382→…)
@@ -127,9 +134,10 @@ function stopDrag() {
   if (!dragState) return;
   clearInterval(dragState.timer);
   clearTimeout(dragState.guard);
+  const moved = dragState.moved;
   dragState = null;
   console.log('dragend bounds=' + JSON.stringify(win.getBounds()));
-  savePos();
+  if (moved) savePos();   // 单击(未移动)不改保存位置
 }
 
 function sendJson(res, obj) {
@@ -211,6 +219,17 @@ function createWindow() {
   win.on('closed', function () { win = null; });
   // 屏蔽新开窗口/导航到别处
   win.webContents.setWindowOpenHandler(function () { return { action: 'deny' }; });
+
+  // 🖱 根治拖拽失灵: 在【主进程】直接 hook Windows 鼠标消息 (WM_LBUTTONDOWN=0x0201 / WM_LBUTTONUP=0x0202)
+  //    页面 JS 的 mousedown/fetch 路径仍保留(双保险, startDrag 有防重入), 但页面卡死时主进程仍能拖。
+  //    (Windows 专用 API; 失败仅打日志不影响其它功能)
+  try {
+    win.hookWindowMessage(0x0201, function () { startDrag(); });
+    win.hookWindowMessage(0x0202, function () { stopDrag(); });
+    console.log('overlay: 主进程鼠标钩子已挂 (拖拽不再依赖页面 JS)');
+  } catch (e) {
+    console.log('overlay: hookWindowMessage 不可用 → 只靠页面 /drag 路径 (' + (e && e.message) + ')');
+  }
 }
 
 app.whenReady().then(function () {
