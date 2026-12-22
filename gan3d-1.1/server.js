@@ -4470,7 +4470,8 @@ function __dshGetCountWorker() {
                 if (!p) return;
                 if (typeof m.count === 'number') {
                     // v:2 = 含执行状态 (turnOpen) + 首条用户消息 (firstUser) — 老缓存视为不完整
-                    __dshCountCache.set(p.sid, { key: p.key, v: 2, n: m.count, firstUser: m.firstUser || '', turnOpen: (typeof m.turnOpen === 'boolean') ? m.turnOpen : null, mt: p.mt || 0 });
+                    __dshCountCache.set(p.sid, { key: p.key, v: 2, n: m.count, firstUser: m.firstUser || '', turnOpen: (typeof m.turnOpen === 'boolean') ? m.turnOpen : null, mt: p.mt || 0,
+                        createdAt: m.createdAt || 0, lastPromptAt: m.lastPromptAt || 0, turns: m.turns || 0, origin: m.origin || '' });
                     if (__dshCountCache.size > 400) { try { __dshCountCache.delete(__dshCountCache.keys().next().value); } catch (e) {} }
                     // 元数据也由 worker 顺带提取 (title/cwd) → 主线程零同步解压
                     if (m.title || m.cwd) {
@@ -6558,10 +6559,11 @@ const server = http.createServer((req, res) => {
                 const dc = __dshCountCache.get(sd);
                 const turnOpen = __dshRunning(dc);
                 const firstUser = (dc && dc.firstUser) || '';
+                const _upd = (dc && dc.v === 2 && (dc.createdAt || dc.lastPromptAt)) ? Math.max(dc.createdAt || 0, dc.lastPromptAt || 0) : _mt;
                 let title = meta.title;
                 if (!title && firstUser) title = firstUser.slice(0, 24);   // 无标题会话 → 首条用户消息 (比「会话 MM/DD」真实)
                 if (!title) title = '会话 ' + new Date(_mt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-                sessions.push({ id: sd, title, created: _mt, cwd: meta.cwd, api: '/api/dsh/s/' + sd, turnOpen: turnOpen, firstUser: firstUser, zf: zf, zfKey: _ck });
+                sessions.push({ id: sd, title, created: _mt, updatedAt: _upd, turns: (dc && dc.v === 2) ? (dc.turns || 0) : null, origin: (dc && dc.origin) || '', cwd: meta.cwd, api: '/api/dsh/s/' + sd, turnOpen: turnOpen, firstUser: firstUser, zf: zf, zfKey: _ck });
             }
             sessions.sort((a, b) => b.created - a.created);
             folders.push({ key: d, name: disp, sessions, latest: sessions.length ? sessions[0].created : 0 });

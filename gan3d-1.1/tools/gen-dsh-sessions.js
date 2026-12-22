@@ -3,7 +3,7 @@
  * gen-dsh-sessions.js — 生成「DSH 会话」魔方树文件
  *
  *   node tools/gen-dsh-sessions.js             # 全部会话 (分组) → exports/dsh-sessions.json
- *   node tools/gen-dsh-sessions.js --recent    # 只放最近 20 个会话 (扁平) → exports/dsh-recent.json
+ *   node tools/gen-dsh-sessions.js --recent    # 最近 54 个会话 (扁平, 按 DSH 侧边栏「最近更新」排序) → exports/dsh-recent.json
  *   node tools/gen-dsh-sessions.js --recent 12 # 自定义数量 (1..54)
  *   node tools/gen-dsh-sessions.js --offline   # 直接读 ~/.dsh/sessions 文件系统 (不用服务, 可与 --recent 合用)
  *
@@ -27,12 +27,56 @@ const OUT_RECENT = path.join(__dirname, '..', 'exports', 'dsh-recent.json');
 const ARGS = process.argv.slice(2);
 const RECENT_I = ARGS.indexOf('--recent');
 const RECENT_MODE = RECENT_I >= 0;
-const RECENT_N = RECENT_MODE ? Math.max(1, Math.min(54, parseInt(ARGS[RECENT_I + 1], 10) || 20)) : 0;
+const RECENT_N = RECENT_MODE ? Math.max(1, Math.min(54, parseInt(ARGS[RECENT_I + 1], 10) || 54)) : 0;
 const BASE = process.env.GAN3D_BASE || 'http://127.0.0.1:8765';
 const FACES = ['U', 'D', 'F', 'B', 'R', 'L'];
 const SESS_ROOT = path.join(os.homedir(), '.dsh', 'sessions');
 const MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
 const GENERIC_TITLE_RE = /^会话\s+\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}$/;
+
+/** DSH 侧边栏的筛选/排序状态 (与 DSH workspace 存储同一个 workspace.json) */
+function readWorkspaceState() {
+  try {
+    const w = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.dsh', 'storages', 'workspace.json'), 'utf8'));
+    const g = (w && w.global) || {};
+    return { archived: new Set(g.archivedSessionIds || []), pinned: g.pinnedSessionIds || [] };
+  } catch (e) { return { archived: new Set(), pinned: [] }; }
+}
+
+/**
+ * 读完整会话 jsonl (zstd 多帧) → DSH 侧边栏「最近更新」排序键:
+ *   updatedAt = max(createdAt, lastPromptAt)  (lastPromptAt = 最后一条 data.source.kind==='user' 的 user/message 的 time)
+ *   侧边栏可见性: turns (turn/start 数) > 0 = 非空白; origin !== 'subagent'/'side'
+ */
+function readSessionStats(dir) {
+  const f = findZstd(dir);
+  if (!f) return null;
+  let buf;
+  try { buf = fs.readFileSync(f); } catch (e) { return null; }
+  const n = Math.min(buf.length, 64 * 1024 * 1024);
+  let pos = 0, frames = 0, text = '';
+  while (pos < n && frames < 6000) {
+    const i = buf.indexOf(MAGIC, pos);
+    if (i < 0) break;
+    pos = i + 4;
+    try { text += zlib.zstdDecompressSync(buf.slice(i, n)).toString('utf8'); frames++; } catch (e) {}
+  }
+  let createdAt = 0, lastPromptAt = 0, turns = 0, origin = '';
+  for (const line of text.split('\n')) {
+    if (!line) continue;
+    if (!createdAt && line.indexOf('"type":"session"') >= 0) {
+      try { const o = JSON.parse(line); if (o.type === 'session') { createdAt = o.createdAt || 0; if (o.origin) origin = String(o.origin); } } catch (e) {}
+    }
+    if (line.indexOf('"turn/start"') >= 0) turns++;
+    if (line.indexOf('"user/message"') >= 0) {
+      try {
+        const o = JSON.parse(line);
+        if (o.type === 'user/message' && o.data && o.data.source && o.data.source.kind === 'user' && o.time > lastPromptAt) lastPromptAt = o.time;
+      } catch (e) {}
+    }
+  }
+  return { createdAt, lastPromptAt, updatedAt: Math.max(createdAt, lastPromptAt), turns, origin };
+}
 
 function decodeName(s) {
   return String(s || '').replace(/~[0-9a-fA-F]{4}/g, m => String.fromCharCode(parseInt(m.slice(1), 16)));
@@ -111,10 +155,11 @@ async function fetchSessions() {
     for (const s of f.sessions || []) {
       const dir = path.join(SESS_ROOT, f.key || '', s.id);
       const meta = readSessionMeta(dir);
-      out.push({
+      const st = readSessionStats(dir) || {};
+      out.push(Object.assign({
         id: s.id, title: s.title || '', created: s.created || 0,
         folder: decodeName(f.name), label: labelOf(s, meta),
-      });
+      }, st));
     }
   }
   return out;
@@ -137,7 +182,8 @@ function scanOffline() {
       let smt; try { smt = fs.statSync(path.join(fp, sd)); } catch (e) { continue; }
       const meta = readSessionMeta(path.join(fp, sd));
       const s = { id: sd, title: '', created: smt.mtimeMs };
-      out.push(Object.assign({ folder: decoded, label: labelOf(s, meta) }, s));
+      const st = readSessionStats(path.join(fp, sd)) || {};
+      out.push(Object.assign({ folder: decoded, label: labelOf(s, meta) }, s, st));
     }
   }
   return out;
@@ -164,9 +210,17 @@ function emptyFaces() { return { U: [], D: [], F: [], B: [], R: [], L: [] }; }
     action: '/api/dsh/switch?id=' + s.id,
   });
 
-  // ── 最近会话模式: 扁平 (不分组), 按最近活动时间 (created = 会话目录 mtime) 倒序取前 N 个 ──
+  // ── 最近会话模式: 显示「当前 DSH 侧边栏 → 最近更新」的列表 (与 dsh-client-ui-workspace 同规则) ──
+  //   可见性: 隐藏已归档 (默认) · 隐藏空白会话 (turn/start 数 0) · 隐藏 origin=subagent/side
+  //   排序:   置顶在前 (pinnedSessionIds), 其余按 updatedAt = max(createdAt, lastPromptAt) 降序 (同 orderByRecency)
   if (RECENT_MODE) {
-    const sorted = sessions.slice().sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, RECENT_N);
+    const ws = readWorkspaceState();
+    const vis = sessions.filter(s => !ws.archived.has(s.id) && (s.turns || 0) > 0 && s.origin !== 'subagent' && s.origin !== 'side');
+    const byRecency = (a, b) => ((b.updatedAt || 0) - (a.updatedAt || 0)) || (a.id < b.id ? -1 : 1);
+    const pinned = ws.pinned.map(id => vis.find(s => s.id === id)).filter(Boolean);
+    const pinnedSet = new Set(ws.pinned);
+    const rest = vis.filter(s => !pinnedSet.has(s.id)).sort(byRecency);
+    const sorted = pinned.concat(rest).slice(0, RECENT_N);
     const faces = emptyFaces();
     placeBlocks(faces, sorted.map(mkSessionBlock));
     const tree = {
@@ -176,9 +230,9 @@ function emptyFaces() { return { U: [], D: [], F: [], B: [], R: [], L: [] }; }
     };
     fs.writeFileSync(OUT_RECENT, JSON.stringify(tree, null, 2), 'utf8');
     console.log('生成 ' + OUT_RECENT);
-    console.log('  最近 ' + sorted.length + ' 个会话 (按最近活动倒序, 共 ' + sessions.length + ' 个)');
+    console.log('  侧边栏「最近更新」前 ' + sorted.length + ' 个 (可见 ' + vis.length + ' 个, 已归档 ' + ws.archived.size + ' 个已过滤)');
     sorted.slice(0, 8).forEach(function (s, i) {
-      console.log('   ' + (i + 1) + '. ' + new Date(s.created || 0).toLocaleString() + '  ' + s.label);
+      console.log('   ' + (i + 1) + '. ' + new Date(s.updatedAt || 0).toLocaleString() + '  ' + s.label);
     });
     return;
   }
