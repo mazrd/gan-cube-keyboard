@@ -4469,8 +4469,14 @@ function __dshGetCountWorker() {
                 __dshCountPending.delete(m.id);
                 if (!p) return;
                 if (typeof m.count === 'number') {
-                    __dshCountCache.set(p.sid, { key: p.key, n: m.count });
-                    if (__dshCountCache.size > 60) { try { __dshCountCache.delete(__dshCountCache.keys().next().value); } catch (e) {} }
+                    // v:2 = 含执行状态 (turnOpen) + 首条用户消息 (firstUser) — 老缓存视为不完整
+                    __dshCountCache.set(p.sid, { key: p.key, v: 2, n: m.count, firstUser: m.firstUser || '', turnOpen: (typeof m.turnOpen === 'boolean') ? m.turnOpen : null, mt: p.mt || 0 });
+                    if (__dshCountCache.size > 400) { try { __dshCountCache.delete(__dshCountCache.keys().next().value); } catch (e) {} }
+                    // 元数据也由 worker 顺带提取 (title/cwd) → 主线程零同步解压
+                    if (m.title || m.cwd) {
+                        try { __dshMetaCache.set(p.key, { title: m.title || '', cwd: m.cwd || '' }); if (__dshMetaCache.size > 800) { __dshMetaCache.delete(__dshMetaCache.keys().next().value); } } catch (e) {}
+                    }
+                    __dshUpdateSessionBlock(p.sid);   // 🟡🔴 会话块圆点实时上色 (内存+广播, 不落盘)
                 }
             } catch (e) {}
         });
@@ -4493,26 +4499,100 @@ function __dshFindZstdBySid(sid) {
     return null;
 }
 // 消息数: 命中缓存返回 n; 未命中/文件变了 → 交给 worker 后台算 (不阻塞主线程)
-function __dshMsgCount(sid) {
+// ⚡ 已知 zstd 文件路径时用 __dshCountKick (跳过全目录扫描); __dshMsgCount 留给只有 sid 的旧调用点
+// 🟡 执行中判定: turn 未闭合 且 30 分钟内有写入 (旧会话 turn 没闭合是当年中断, 进程早没了 → 不算执行中)
+const __DSH_RUN_WINDOW_MS = 30 * 60 * 1000;
+function __dshRunning(c) {
+    if (!c || c.v !== 2) return null;
+    if (c.turnOpen !== true) return false;
+    return (Date.now() - (c.mt || 0)) < __DSH_RUN_WINDOW_MS;
+}
+function __dshCountKick(sid, zf, zfKey) {
     try {
-        const zf = __dshFindZstdBySid(sid);
         if (!zf) return { n: null };
-        let key = zf;
-        try { const st = fs.statSync(zf); key = zf + '@' + Math.round(st.mtimeMs) + ':' + st.size; } catch (e) {}
+        let key = zfKey || zf;
+        let mt = 0;
+        try { const st = fs.statSync(zf); key = zf + '@' + Math.round(st.mtimeMs) + ':' + st.size; mt = st.mtimeMs; } catch (e) {}
         const c = __dshCountCache.get(sid);
-        if (c && c.key === key) return { n: c.n };
+        if (c && c.key === key && c.v === 2) return { n: c.n, firstUser: c.firstUser || '', turnOpen: (typeof c.turnOpen === 'boolean') ? c.turnOpen : null };
         let busy = false;
         __dshCountPending.forEach(function (v) { if (v.sid === sid && v.key === key) busy = true; });
         if (!busy) {
             const w = __dshGetCountWorker();
             if (w) {
                 const id = ++__dshCountSeq;
-                __dshCountPending.set(id, { sid: sid, key: key });
+                __dshCountPending.set(id, { sid: sid, key: key, mt: mt });
                 try { w.postMessage({ id: id, file: zf }); } catch (e) { __dshCountPending.delete(id); }
             }
         }
-        return { n: c ? c.n : null };
+        return { n: c ? c.n : null, firstUser: (c && c.firstUser) || '', turnOpen: (c && c.v === 2 && typeof c.turnOpen === 'boolean') ? c.turnOpen : null };
     } catch (e) { return { n: null }; }
+}
+function __dshMsgCount(sid) {
+    try {
+        const zf = __dshFindZstdBySid(sid);
+        if (!zf) return { n: null };
+        let key = zf;
+        let mt = 0;
+        try { const st = fs.statSync(zf); key = zf + '@' + Math.round(st.mtimeMs) + ':' + st.size; mt = st.mtimeMs; } catch (e) {}
+        const c = __dshCountCache.get(sid);
+        if (c && c.key === key && c.v === 2) return { n: c.n, firstUser: c.firstUser || '', turnOpen: (typeof c.turnOpen === 'boolean') ? c.turnOpen : null };
+        let busy = false;
+        __dshCountPending.forEach(function (v) { if (v.sid === sid && v.key === key) busy = true; });
+        if (!busy) {
+            const w = __dshGetCountWorker();
+            if (w) {
+                const id = ++__dshCountSeq;
+                __dshCountPending.set(id, { sid: sid, key: key, mt: mt });
+                try { w.postMessage({ id: id, file: zf }); } catch (e) { __dshCountPending.delete(id); }
+            }
+        }
+        return { n: c ? c.n : null, firstUser: (c && c.firstUser) || '', turnOpen: (c && c.v === 2 && typeof c.turnOpen === 'boolean') ? c.turnOpen : null };
+    } catch (e) { return { n: null }; }
+}
+
+// 🟡🔴 会话块圆点: worker 算完 → 找树上该会话块 → 上色/补标题 → 防抖广播刷新
+//    (dsh 挂载块是活视图, 每次下钻会重建; 这里只改内存不落盘, 状态源自 __dshCountCache)
+let __dshDotFlushT = 0, __dshDotDirty = false;
+function __dshUpdateSessionBlock(sid) {
+    try {
+        const c = __dshCountCache.get(sid);
+        if (!c || c.v !== 2) return;
+        const st = (cubeNavigator && cubeNavigator.exportNavState) ? cubeNavigator.exportNavState() : null;
+        const root = st && st.root;
+        if (!root || !root.faces) return;
+        let hit = null;
+        (function walk(n) {
+            if (hit || !n || !n.faces) return;
+            for (const fk of ['U', 'D', 'F', 'B', 'R', 'L']) {
+                for (const sl of ((n.faces) || {})[fk] || []) {
+                    if (!sl) continue;
+                    if (String(sl.action || '') === '/api/dsh/s/' + sid) { hit = sl; return; }
+                    if (sl.sub && sl.sub.faces) walk(sl.sub);
+                    if (hit) return;
+                }
+            }
+        })(root);
+        if (!hit) return;
+        let ch = false;
+        // 🟡 黄 = 执行中 (turn 未闭合 且 近期活跃) · 🔴 红 = 已完成/空闲 — 用户语义: 反映真实执行情况
+        const wantDot = (__dshRunning(c) === true) ? 'yellow' : 'red';
+        if ((hit.dot || undefined) !== wantDot) { if (wantDot) hit.dot = wantDot; else delete hit.dot; ch = true; }
+        // 标题兜底: 占位「会话 MM/DD HH:mm」→ 用首条用户消息 (更真实反映内容)
+        if (!hit.label || /^会话 \d/.test(String(hit.label))) {
+            // 标题优先 (worker 顺带提取的 session/title), 兜底首条用户消息
+            const mt = __dshMetaCache.get(c.key);
+            const better = (mt && mt.title) || c.firstUser;
+            if (better) { hit.label = String(better).replace(/\s+/g, ' ').trim().slice(0, 24); ch = true; }
+        }
+        if (ch) {
+            __dshDotDirty = true;
+            if (!__dshDotFlushT) __dshDotFlushT = setTimeout(function () {
+                __dshDotFlushT = 0;
+                if (__dshDotDirty) { __dshDotDirty = false; try { broadcast({ type: 'cube-tree-refresh' }); } catch (e) {} }
+            }, 400);
+        }
+    } catch (e) {}
 }
 
 const server = http.createServer((req, res) => {
@@ -6457,6 +6537,8 @@ const server = http.createServer((req, res) => {
                 const last = segs[segs.length - 1];
                 disp = (/^\d/.test(last) && segs.length >= 2) ? segs[segs.length - 2] + '-' + last : last;
             }
+            // 目录名是工具生成的 ~XXXX 码点转义 (如 ~4E3B~677F = 主板) → 还原成中文, 真实可读
+            disp = disp.replace(/~([0-9A-Fa-f]{4})/g, function (m, h) { return String.fromCharCode(parseInt(h, 16)); });
             const sessions = [];
             let sds = [];
             try { sds = fs.readdirSync(fp); } catch (e) {}
@@ -6465,15 +6547,26 @@ const server = http.createServer((req, res) => {
                 const sp = path.join(fp, sd);
                 let smt; try { smt = fs.statSync(sp); } catch (e) { continue; }
                 const zf = dshFindSessionZstd(sp);
-                const meta = zf ? dshSessionMeta(zf, smt.mtimeMs) : { title: '', cwd: '' };
+                // ⚡ 元数据只读缓存 (worker 已顺带提取 title/cwd 回填) — 冷扫不做同步 zstd 解压
+                //    (原来这里每会话解压前 1MB: 160 个 ≈ 2-8s 同步阻塞 → LOOP-LAG 元凶)
+                let _fst = null;
+                try { if (zf) _fst = fs.statSync(zf); } catch (e) {}
+                const _ck = zf + '@' + (_fst ? (Math.round(_fst.mtimeMs) + ':' + _fst.size) : Math.round(smt.mtimeMs));
+                const _mt = _fst ? _fst.mtimeMs : smt.mtimeMs;   // 最后活动时刻 (目录 mtime 在文件追加时不变, 不能用)
+                const meta = zf ? (__dshMetaCache.get(_ck) || { title: '', cwd: '' }) : { title: '', cwd: '' };
+                // 🟡🔴 执行状态 (worker 缓存): true=执行中(黄) false=已完成(红) null=未知(尚未算完)
+                const dc = __dshCountCache.get(sd);
+                const turnOpen = __dshRunning(dc);
+                const firstUser = (dc && dc.firstUser) || '';
                 let title = meta.title;
-                if (!title) title = '会话 ' + new Date(smt.mtimeMs).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-                sessions.push({ id: sd, title, created: smt.mtimeMs, cwd: meta.cwd, api: '/api/dsh/s/' + sd });
+                if (!title && firstUser) title = firstUser.slice(0, 24);   // 无标题会话 → 首条用户消息 (比「会话 MM/DD」真实)
+                if (!title) title = '会话 ' + new Date(_mt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+                sessions.push({ id: sd, title, created: _mt, cwd: meta.cwd, api: '/api/dsh/s/' + sd, turnOpen: turnOpen, firstUser: firstUser, zf: zf, zfKey: _ck });
             }
             sessions.sort((a, b) => b.created - a.created);
-            folders.push({ key: d, name: disp, sessions });
+            folders.push({ key: d, name: disp, sessions, latest: sessions.length ? sessions[0].created : 0 });
         }
-        folders.sort((a, b) => a.name.localeCompare(b.name));
+        folders.sort((a, b) => (b.latest || 0) - (a.latest || 0));   // 最近使用的文件夹在前 (原来按名称排, 不反映使用情况)
         __dshScanCache = { t: Date.now(), folders: folders };
         return folders;
     }
@@ -6495,6 +6588,10 @@ const server = http.createServer((req, res) => {
                     action: sess.api,
                     sub: { faces: mkFaces() }
                 };
+                // 🟡🔴 圆点 = 真实执行状态 (worker 后台判定, 首次挂载可能还没有 → 算完由回调补上)
+                if (sess.turnOpen === true) sb.dot = 'yellow';
+                else if (sess.turnOpen === false) sb.dot = 'red';
+                try { __dshCountKick(sess.id, sess.zf, sess.zfKey); } catch (e) {}   // 触发后台计算 (算完回调给块上色; 已知 zf 跳过目录扫描)
                 // 命令用无 ID 的 /api/dsh/here/<op> → 执行时回溯本会话 → 方块可复制/导出/从文件树载入到任何会话下复用
                 fillCmds(sb.sub, [
                     { label: '打开', action: '/api/dsh/here/open' },
@@ -9478,6 +9575,27 @@ const server = http.createServer((req, res) => {
                 const r = exec4; // 'execute'/'descend'/...
                 const nav = cubeNavigator.snapshot();
                 let execAction = '', executed = false, execLabel = '';
+                // 🧭 鼠标下钻 API 挂载块 (dsh/terminal/browser/emacs/tui) → 与手势路径(/nav-move)一致: 实时刷新子树
+                //    (否则点击下钻看到的是磁盘旧投影, 会话圆点/排序不更新)
+                if (r.event === 'descend') {
+                    try {
+                        const _pp = (cubeNavigator.getPath ? cubeNavigator.getPath() : []).map(x => ({ face: x.face, block: x.block }));
+                        const _seg = _pp[_pp.length - 1];
+                        if (_seg) {
+                            const _pslot = cubeNavigator.getSlot(_pp);
+                            const _am = /^\/api\/(dsh|terminal|browser|emacs|tui)$/.exec(String((_pslot && _pslot.action) || '').trim());
+                            if (_am) {
+                                if (_am[1] === 'dsh') applyDshSubtree(_pslot);
+                                else if (_am[1] === 'terminal') applyTerminalSubtree(_pslot);
+                                else if (_am[1] === 'browser') applyBrowserSubtree(_pslot);
+                                else if (_am[1] === 'emacs') applyEmacsSubtree(_pslot);
+                                else applyTuiSubtree(_pslot);
+                                console.log('[WORK] 🧭 点击下钻刷新 ' + _am[1] + ' 子树');
+                                try { Object.assign(nav, cubeNavigator.snapshot()); } catch (e2) {}   // 响应用刷新后的快照 (否则还是旧标签)
+                            }
+                        }
+                    } catch (e) {}
+                }
                 if (r.event === 'execute' && treeSwaps.length && (treeSwaps[treeSwaps.length - 1].kind === 'file' || treeSwaps[treeSwaps.length - 1].kind === 'vocab')) {
                     const _th2 = tempTreeExecute(r);
                     if (_th2) {
