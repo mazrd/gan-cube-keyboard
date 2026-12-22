@@ -7923,7 +7923,7 @@ const server = http.createServer((req, res) => {
                         try {
                             const r2 = require('child_process').spawnSync(platform.pythonBin(), ['-c',
                                 'import sys, jieba, collections\nc = collections.Counter(w.strip() for w in jieba.cut(sys.stdin.read()) if len(w.strip()) > 1)\nfor w, n in c.most_common(400):\n    print(w, n)'],
-                                { input: text.slice(0, 2000000), timeout: 12000, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8' });
+                                { input: text.slice(0, 2000000), timeout: 12000, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8', windowsHide: true });
                             if (r2.status === 0 && r2.stdout) {
                                 r2.stdout.split('\n').forEach(function (ln) { const p = ln.split(' '); if (p[0]) freq.set(p[0], parseInt(p[1], 10) || 1); });
                                 console.log('[FILE-VOCAB] jieba 中文分词 ✓');

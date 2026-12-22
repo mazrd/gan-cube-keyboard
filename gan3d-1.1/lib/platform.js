@@ -32,7 +32,7 @@ function ps(script, timeoutMs) {
     const r = spawnSync('powershell.exe',
         ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
          '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; ' + script],
-        { encoding: 'utf8', timeout: timeoutMs || 8000, maxBuffer: 12 * 1024 * 1024 });
+        { encoding: 'utf8', timeout: timeoutMs || 8000, maxBuffer: 12 * 1024 * 1024, windowsHide: true });
     if (r.error) throw r.error;
     return r.stdout || '';
 }
@@ -51,7 +51,7 @@ function psAsync(script, timeoutMs) {
 function psFile(file, args, timeoutMs) {
     const a = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file].concat(args || []);
     const r = spawnSync('powershell.exe', a,
-        { encoding: 'utf8', timeout: timeoutMs || 10000, maxBuffer: 12 * 1024 * 1024 });
+        { encoding: 'utf8', timeout: timeoutMs || 10000, maxBuffer: 12 * 1024 * 1024, windowsHide: true });
     if (r.error) throw r.error;
     return r.stdout || '';
 }
