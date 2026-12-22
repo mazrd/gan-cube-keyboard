@@ -8115,6 +8115,18 @@ const server = http.createServer((req, res) => {
         return;
     }
 
+    // 🎯 焦点到 DSH: 把 DSH 窗口抬到前台 + WS 通知插件把焦点落到输入框 (dsh-focus → 插件 restore())
+    //    方块 action = /api/dsh/focus
+    if ((req.method === 'GET' || req.method === 'POST') && req.url && req.url.split('?')[0] === '/api/dsh/focus') {
+        let _act = null;
+        try { _act = activateWindowBy('dsh'); } catch (e) { _act = { error: e.message }; }
+        broadcast({ type: 'dsh-focus' });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ ok: true, answer: '🎯 焦点 → DSH', win: (_act && (_act.ok ? _act.name || 'ok' : _act.error || 'fail')) || '' }));
+        console.log('[DSH-FOCUS] → 已广播 dsh-focus; 窗口激活 ' + JSON.stringify(_act || null));
+        return;
+    }
+
     // 在 cube 树里按 action 前缀找挂载块
     function findMountSlot(actionExact) {
         let hit = null;

@@ -274,6 +274,7 @@ const WIN_KIND_PROCS = {
     browser: ['chrome', 'msedge', 'firefox', 'chromium', 'brave'],
     emacs: ['emacs', 'runemacs'],
     editor: ['Code', 'Code - Insiders', 'sublime_text', 'notepad++', 'notepad'],
+    dsh: ['DeepSeek Harness'],   // 🎯 焦点到 DSH 方块 (!win:dsh / /api/dsh/focus): DSH 桌面窗口进程名
 };
 function activateWindowByKind(kind) {
     if (!IS_WIN) return null;
@@ -281,7 +282,7 @@ function activateWindowByKind(kind) {
     try {
         const out = psFile(path.join(LIB_DIR, 'win-activate.ps1'), ['-Names', procs.join(',')], 8000).trim();
         if (/NOTFOUND/.test(out)) return { error: '未找到 ' + kind + ' 窗口' };
-        const m = out.match(/NAME (\S+) HWND (\d+)/);
+        const m = out.match(/NAME (.+?) HWND (\d+)/);   // 进程名可含空格 (如 "DeepSeek Harness")
         return { ok: true, kind: kind, id: m ? m[2] : '', name: m ? m[1] : '' };
     } catch (e) { return { error: e.message }; }
 }

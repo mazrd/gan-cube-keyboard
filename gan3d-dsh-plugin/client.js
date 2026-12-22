@@ -256,6 +256,8 @@ window.__ModuleLoader__.load({
             }
             return false;
           };
+          // 🎯 共用的"焦点到 DSH"入口: 服务端 WS 广播 {type:'dsh-focus'} → 这里 restore() 把焦点落回输入框
+          try { window.__ganCubeRestoreFocus = restore; } catch (e) {}
           const onMsg = (e) => {
             if (e.origin !== BASE) return;                    // 只认我们自己的魔方服务
             if (!e.data || e.data.type !== 'gan-cube:release-focus') return;
@@ -349,6 +351,7 @@ window.__ModuleLoader__.load({
                 const m = JSON.parse(ev.data);
                 if (m && m.type === 'dsh-cycle') cycle(m.dir === 'prev' ? 'prev' : 'next');
                 else if (m && m.type === 'dsh-open' && typeof m.id === 'string' && /^session-/.test(m.id)) openById(m.id);
+                else if (m && m.type === 'dsh-focus') { try { if (typeof window.__ganCubeRestoreFocus === 'function') window.__ganCubeRestoreFocus(); } catch (e) {} }   // 🎯 焦点到 DSH 输入框
                 // 🪟 手势 R'R+8 → toggle-overlay: 现在由「系统悬浮窗」overlay_window.py (独立进程, WS 监听) 显示/隐藏;
                 //    DSH 页面里不再显示浮窗 (OV 保留仅作调试: window.__ganCubeOverlay.toggle())
                 else if (m && m.type === 'nav' && m.ev === 'overlay-settings') OV.setCfg(m.size, m.opacity);   // 面板调尺寸/透明度 → 实时生效
