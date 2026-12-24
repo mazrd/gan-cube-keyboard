@@ -1417,4 +1417,52 @@
   });
 
   function esc(s) { return (s || '').replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c])); }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // ⌨️ 网页端键盘导航 (2026-12-24):
+  //    Backspace = 上一级 (back) · Enter = 下一级 (descendSelected) ·
+  //    ↑↓←→ = 当前面 3×3 内移动选中 · F2 = 编辑当前块 (弹输入框) ·
+  //    F3..F8 = 切面 U/D/F/B/R/L (顺序同 FACE_ORDER)
+  //    输入框 / 弹窗 / 阅读器 / 绑定浮层 打开时不抢键。
+  // ═══════════════════════════════════════════════════════════════════════
+  (function bindNavKeys() {
+    if (window.__navKeysBound) return;
+    window.__navKeysBound = 1;
+    var FACE_BY_FN = { F3: 'U', F4: 'D', F5: 'F', F6: 'B', F7: 'R', F8: 'L' };
+    function moveSel(dr, dc) {
+      if (!navState || !navState.face) return;
+      var cur = parseInt(navState.selected, 10) || 1;
+      var r = Math.floor((cur - 1) / 3), c = (cur - 1) % 3;
+      var nr = Math.max(0, Math.min(2, r + dr)), nc = Math.max(0, Math.min(2, c + dc));
+      var n = nr * 3 + nc + 1;
+      if (n === cur) return;              // 已在边上 → 不动
+      clickBlock(navState.face, n);
+    }
+    function focusFaceKey(f) {
+      if (!navState) return;
+      if (navState.face === f) return;
+      var b = parseInt(navState.selected, 10) || 1;   // 换面保留同一格号
+      clickBlock(f, b);
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;         // 组合键留给别的处理器 (Alt+↑↓ 仍走旧快捷键)
+      var t = e.target || {};
+      var tag = String(t.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable) return;
+      if (document.querySelector('.modal-overlay.active')) return;
+      var bo = document.getElementById('bind-overlay');
+      if (bo && bo.classList.contains('active')) return;
+      var ro = document.getElementById('reader-overlay');
+      if (ro && !ro.hidden) return;
+      var k = e.key;
+      if (k === 'Backspace') { e.preventDefault(); back(); return; }
+      if (k === 'Enter') { e.preventDefault(); descendSelected(); return; }
+      if (k === 'F2') { e.preventDefault(); editSelected(); return; }
+      if (FACE_BY_FN[k]) { e.preventDefault(); focusFaceKey(FACE_BY_FN[k]); return; }
+      if (k === 'ArrowLeft') { e.preventDefault(); moveSel(0, -1); return; }
+      if (k === 'ArrowRight') { e.preventDefault(); moveSel(0, 1); return; }
+      if (k === 'ArrowUp') { e.preventDefault(); moveSel(-1, 0); return; }
+      if (k === 'ArrowDown') { e.preventDefault(); moveSel(1, 0); return; }
+    }, true);
+  })();
 })();
