@@ -1,4 +1,4 @@
-﻿// ================================================================
+// ================================================================
 // lib/binder/selfheal.js — 🩺 页面自愈看门狗
 //   · 每 5s ping /status：服务断开 → 顶部横幅提示 + 自动重连（不盲目 reload）
 //   · WebSocket 掉线（readyState>1）→ 立即重建，不等被浏览器节流的 setTimeout
@@ -9,6 +9,24 @@
   'use strict';
   if (window.__selfhealLoaded) return;
   window.__selfhealLoaded = true;
+
+  // 💓 心跳: 主进程(overlay-electron/main.js) 每 5s 探这个时间戳; 主线程卡死→时间戳停→主进程自动 reload
+  window.__cubeHb = Date.now();
+  setInterval(function () { window.__cubeHb = Date.now(); }, 1000);
+
+  // ⏱ 事件循环停顿看门狗: 每秒 tick; 如果哪次间隔 >8s (主线程被某段同步计算堵死) → 软刷新
+  //    (极端死循环时本定时器也跑不了 → 由主进程心跳兜底)
+  (function () {
+    var last = Date.now();
+    setInterval(function () {
+      var now = Date.now(), gap = now - last;
+      last = now;
+      if (gap > 8000 && document.readyState === 'complete') {
+        console.log('[SELFHEAL] 事件循环卡顿 ' + gap + 'ms → reload');
+        try { location.reload(); } catch (e) {}
+      }
+    }, 1000);
+  })();
 
   var PING_MS = 5000, PING_TIMEOUT = 5000, RELOAD_GUARD_MS = 20000;   // 3s→5s: 页面忙(渲染/布局)时别把一次慢响应当断开
   var failCount = 0, lastReloadAt = 0, banner = null;

@@ -357,6 +357,14 @@ function initCube() {
     // 🔎 画质: 至少 2x 超采样 (面板很小, 多铺像素代价低), 上限 3x
     cubeRenderer.setPixelRatio(Math.min(3, Math.max(2, window.devicePixelRatio || 1)));
     container.appendChild(cubeRenderer.domElement);
+    // 🧟 WebGL 上下文丢失 (GPU 进程崩溃/驱动重置) → 画面永久冻住; 自动重载页面重建上下文
+    try {
+      cubeRenderer.domElement.addEventListener('webglcontextlost', function (ev) {
+        try { ev.preventDefault(); } catch (e0) {}
+        console.warn('[3D] webglcontextlost → 自动重载页面');
+        setTimeout(function () { try { location.reload(); } catch (e1) {} }, 300);
+      }, false);
+    } catch (e2) {}
   } catch (e) {
     // WebGL unavailable (e.g. Qt WebEngine without GPU) — hide 3D cube, rest of UI still works
     console.warn('[3D] WebGL unavailable:', e.message);
@@ -3495,6 +3503,23 @@ function connectCubeWS() {
     try { sessionStorage.setItem('__wsDropped', '1'); } catch(_e){}
     cubeWs = null; setTimeout(connectCubeWS, 3000);
   };
+  // ⏱ 连接超时: WebSocket 有时会永远停在 CONNECTING(0) (半开/服务端僵住) →
+  //    上面的防重连判断 (readyState 0/1 都算在用) 会让它永不重连 → 页面看着像卡死。
+  //    5s 没连上就强制丢弃这条重来。
+  (function () {
+    var ws = cubeWs;
+    setTimeout(function () {
+      try {
+        if (cubeWs === ws && ws && ws.readyState === 0) {
+          console.warn('[WS] 连接超时 (CONNECTING 5s) → 强制重连');
+          try { ws.onclose = null; ws.onerror = null; } catch (e) {}
+          try { ws.close(); } catch (e) {}
+          cubeWs = null;
+          setTimeout(connectCubeWS, 1000);
+        }
+      } catch (e) {}
+    }, 5000);
+  })();
   // 🩺 给看门狗用: 暴露 WS 状态 (0=CONNECTING 1=OPEN 2=CLOSING 3=CLOSED, -1=未创建)
   window.__cubeWsState = function () { try { return cubeWs ? cubeWs.readyState : -1; } catch (e) { return -1; } };
   // 🩺 给看门狗用: 立即重建 WS (浏览器后台节流可能让上面的 3s 定时器很慢)
@@ -4202,5 +4227,3 @@ window.fileTreeEnter = function (files) {
     if (d && d.error) { window.__fileTreeActive = false; if (window.showToast) window.showToast('文件树进入失败: ' + d.error, true); }
   }).catch(function (e) { window.__fileTreeActive = false; if (window.showToast) window.showToast('文件树进入失败: ' + e.message, true); });
 };
-
-

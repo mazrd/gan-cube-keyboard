@@ -19,6 +19,65 @@ const state = { visible: false, size: 0.34, opacity: 0.88, pos: null };
 let win = null;
 let dragState = null;
 
+// ═══════════════════════════════════════════════════════════════════════════
+// 🩺 渲染进程看门狗 (2026-12-24 第五十五轮)
+//   浮窗"卡住"= 渲染进程主线程被卡住/崩溃/WebGL 挂掉 → 画面不再更新且拖拽点不动。
+//   页面里的 selfheal 自己也跑在同一个主线程里 → 真卡死时它也跑不了。
+//   所以这里在【主进程】独立看门狗:
+//     · 每 5s executeJavaScript 探页面心跳 (window.__cubeHb, 页面每秒刷新)
+//     · 4s 超时 / 心跳时间戳 >15s 没动 / webContents 'unresponsive' 事件 → 连续 2 次 → 自动 reload
+//     · render-process-gone → 自动重新 loadURL;  GPU 进程挂 → 重载页面
+//     · JS 堆 >600MB → 预防性 reload
+//   诊断: GET http://127.0.0.1:8767/diag
+// ═══════════════════════════════════════════════════════════════════════════
+const HB_INTERVAL_MS = 5000, HB_TIMEOUT_MS = 4000;
+let hbMiss = 0, hbLastOk = 0, hbReloadCount = 0, hbLastReload = 0, hbInFlight = false;
+
+function pageHeartbeat() {
+  if (!win || win.isDestroyed()) return;
+  const wc = win.webContents;
+  if (wc.isLoading() || hbInFlight) return;       // 正在加载 → 下一轮再探
+  hbInFlight = true;
+  let timer = null;
+  const probe = wc.executeJavaScript(
+    "(function(){var m=(window.performance&&window.performance.memory)?Math.round(window.performance.memory.usedJSHeapSize/1048576):-1;return {hb:(window.__cubeHb||0),heap:m};})()", true
+  );
+  Promise.race([
+    probe,
+    new Promise(function (_, rej) { timer = setTimeout(function () { rej(new Error('timeout ' + HB_TIMEOUT_MS + 'ms')); }, HB_TIMEOUT_MS); })
+  ]).then(function (r) {
+    clearTimeout(timer); hbInFlight = false;
+    const now = Date.now();
+    const age = (r && r.hb) ? (now - r.hb) : 999999;
+    if (age > 15000) {                            // 时间戳 15s 没更新 → 主线程卡住
+      hbMiss++;
+      console.log('[WATCHDOG] heartbeat stale age=' + age + 'ms miss=' + hbMiss + ' heap=' + (r && r.heap) + 'MB');
+      if (hbMiss >= 2) reloadRenderer('heartbeat stale');
+      return;
+    }
+    hbMiss = 0; hbLastOk = now;
+    if (r && r.heap > 600) { console.log('[WATCHDOG] JS heap ' + r.heap + 'MB → 预防性 reload'); reloadRenderer('heap high'); }
+  }, function (e) {
+    clearTimeout(timer); hbInFlight = false;
+    hbMiss++;
+    console.log('[WATCHDOG] heartbeat failed: ' + (e && e.message) + ' (miss ' + hbMiss + ')');
+    if (hbMiss >= 2) reloadRenderer('heartbeat timeout');
+  });
+}
+
+function reloadRenderer(reason) {
+  if (!win || win.isDestroyed()) return;
+  const now = Date.now();
+  if (now - hbLastReload < 12000) return;         // 去抖: 多来源触发只 reload 一次
+  hbLastReload = now; hbReloadCount++; hbMiss = 0; hbInFlight = false;
+  console.log('[WATCHDOG] ⟳ reload renderer ← ' + reason + ' (#' + hbReloadCount + ')');
+  // 先强杀卡死的渲染进程 (对面可能是个死循环/死锁的 main thread), 再重新加载页面
+  try { win.webContents.forcefullyCrashRenderer(); } catch (e) { console.log('[WATCHDOG] crash err ' + e.message); }
+  setTimeout(function () {
+    try { if (win && !win.isDestroyed()) win.loadURL(PAGE); } catch (e) { console.log('[WATCHDOG] loadURL err ' + e.message); }
+  }, 250);
+}
+
 function readSettings() {
   let s = { size: 0.34, opacity: 0.88 };
   try {
@@ -160,6 +219,20 @@ const server = http.createServer(function (req, res) {
     if (u === '/state') return sendJson(res, { ok: true, visible: state.visible, size: state.size, opacity: state.opacity, pos: state.pos, pid: process.pid, hwnd: getHwnd() });
     if (u === '/ping') return sendJson(res, { ok: true });
     if (u === '/fixbg') return sendJson(res, { ok: true, transparent: true });   // Electron 透明窗口无需修
+    if (u === '/diag') {
+      if (!win || win.isDestroyed()) return sendJson(res, { ok: false, err: 'no window' });
+      const wc = win.webContents;
+      const t0 = Date.now();
+      Promise.race([
+        wc.executeJavaScript("(function(){var m=(window.performance&&window.performance.memory)?Math.round(window.performance.memory.usedJSHeapSize/1048576):-1;return {hb:(window.__cubeHb||0),heap:m,ws:(window.__cubeWsState?window.__cubeWsState():-9),hidden:document.hidden,selfheal:!!window.__selfhealLoaded,navKeys:!!window.__navKeysBound};})()", true),
+        new Promise(function (_, rej) { setTimeout(function () { rej(new Error('diag timeout')); }, 3000); })
+      ]).then(function (r) {
+        sendJson(res, { ok: true, latency: Date.now() - t0, page: r, hbMiss: hbMiss, hbLastOk: hbLastOk, reloadCount: hbReloadCount, lastReload: hbLastReload, visible: state.visible, isLoading: wc.isLoading(), crashed: wc.isCrashed(), url: wc.getURL(), pid: process.pid });
+      }, function (e) {
+        sendJson(res, { ok: false, err: e.message, latency: Date.now() - t0, hbMiss: hbMiss, reloadCount: hbReloadCount, pid: process.pid });
+      });
+      return;
+    }
   }
   if (req.method === 'POST') {
     if (u === '/show') { showOverlay(); return sendJson(res, { ok: true, visible: state.visible }); }
@@ -169,6 +242,11 @@ const server = http.createServer(function (req, res) {
     if (u === '/quit') { sendJson(res, { ok: true }); setTimeout(function () { try { app.quit(); } catch (e) { process.exit(0); } }, 200); return; }
     if (u === '/drag') { startDrag(); return sendJson(res, { ok: true }); }
     if (u === '/dragend') { stopDrag(); return sendJson(res, { ok: true }); }
+    if (u === '/debug-hang') {
+      // 🧪 自测看门狗: 让渲染进程主线程死循环 15s, 看主进程心跳能否检测并自动 reload (端口只监听 127.0.0.1)
+      try { win.webContents.executeJavaScript('(function(){var t=Date.now(); while(Date.now()-t<15000){}})()').catch(function () {}); } catch (e) {}
+      return sendJson(res, { ok: true, tip: 'renderer busy 15s' });
+    }
   }
   res.writeHead(404, { 'Access-Control-Allow-Origin': '*' });
   res.end('{}');
@@ -216,6 +294,31 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.loadURL(PAGE);
   win.webContents.on('did-finish-load', function () { applyOpacity(); });
+  // 🩺 看门狗事件 (见文件上方说明)
+  win.webContents.on('did-finish-load', function () { hbMiss = 0; console.log('[WATCHDOG] page loaded'); });
+  win.webContents.on('did-fail-load', function (e, code, desc, url) { console.log('[WATCHDOG] did-fail-load ' + code + ' ' + desc + ' ' + url); });
+  win.webContents.on('unresponsive', function () { console.log('[WATCHDOG] ⚠ webContents unresponsive event'); reloadRenderer('unresponsive event'); });
+  win.webContents.on('responsive', function () { console.log('[WATCHDOG] ✓ webContents responsive'); hbMiss = 0; });
+  win.webContents.on('render-process-gone', function (e, details) {
+    console.log('[WATCHDOG] render-process-gone ' + JSON.stringify(details));
+    hbMiss = 0;
+    // 自然崩溃 (OOM/GPU等): 重新加载; 我们自己 reloadRenderer 触发的 250ms 内不再重复 load
+    if (Date.now() - hbLastReload > 5000) {
+      setTimeout(function () { try { if (win && !win.isDestroyed()) win.loadURL(PAGE); } catch (e2) {} }, 400);
+    }
+  });
+  // 📝 渲染进程 console 警告/错误 也写进 gan-overlay.log (下次真卡住时能回溯原因)
+  win.webContents.on('console-message', function (ev2, a, b) {
+    try {
+      var msg = '', lvl = '';
+      if (a && typeof a === 'object') { msg = String(a.message || ''); lvl = String(a.level || ''); }
+      else { lvl = (a === 2 ? 'warning' : a === 3 ? 'error' : String(a)); msg = String(b || ''); }
+      if (lvl === 'warning' || lvl === 'error' || /^\[(SELFHEAL|WATCHDOG|PSBRIDGE)\]|webglcontextlost|^\[3D\]/.test(msg)) {
+        console.log('[RENDERER ' + lvl + '] ' + msg.slice(0, 400));
+      }
+    } catch (e3) {}
+  });
+  setInterval(pageHeartbeat, HB_INTERVAL_MS);
   win.on('closed', function () { win = null; });
   // 屏蔽新开窗口/导航到别处
   win.webContents.setWindowOpenHandler(function () { return { action: 'deny' }; });
@@ -243,3 +346,10 @@ app.whenReady().then(function () {
 
 app.on('window-all-closed', function () { app.quit(); });
 app.on('before-quit', function () { try { if (dragState) stopDrag(); } catch (e) {} });
+app.on('child-process-gone', function (e, details) {
+  try { console.log('[WATCHDOG] child-process-gone ' + JSON.stringify(details)); } catch (e2) {}
+  if (details && details.type === 'GPU') {
+    // GPU 进程挂了 → 画面可能再也画不出来/白屏; 1s 后重载页面重建 WebGL 上下文
+    setTimeout(function () { try { if (win && !win.isDestroyed()) win.loadURL(PAGE); } catch (e3) {} }, 1000);
+  }
+});
