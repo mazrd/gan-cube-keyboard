@@ -1310,7 +1310,8 @@ html.ov-mode #cube-container { width: 100% !important; height: 100% !important; 
       <!-- ② 文件列表 + 增删 -->
       <div class="cnb-row alt" id="cnb-row-file">
         <span class="cnb-tag">📄 文件</span>
-        <select id="cnb-buf" title="文件列表 (磁盘上的树文件): 选一个 = 复制一份导入【当前缓冲区】&#10;文件与缓冲区不绑定 — 不同缓冲区可导入同一个文件&#10;右侧 ＋新建 / ✎改名 / 🗑删 直接操作文件"></select>
+        <select id="cnb-buf" title="文件列表 (磁盘上的树文件): 选一个 = 只选中 (不自动导入)&#10;点「📥 导入选中」才复制一份导入【当前缓冲区】(与文件不绑定 — 不同缓冲区可导入同一个文件)&#10;右侧 ＋新建 / ✎改名 / 🗑删 直接操作文件"></select>
+        <button class="cnb-btn" data-nav="importfile" id="cnb-import-file" title="把「📄 文件」下拉里选中的文件导入到当前缓冲区 (复制一份; 源文件不动; 会覆盖当前缓冲区内容)">📥 导入选中</button>
         <button class="cnb-btn" data-nav="filecreate" title="新建树文件 (存到 exports/, 空树)">＋新建</button>
         <button class="cnb-btn" data-nav="filerename" title="重命名文件列表里当前选中的文件 (磁盘改名, 缓冲区来源同步)">✎改名</button>
         <button class="cnb-btn" data-nav="filedelete" title="删除文件列表里当前选中的文件 (移入 exports/.trash 回收站; 已导入缓冲区的副本不受影响)">🗑删</button>
@@ -1472,7 +1473,7 @@ html.ov-mode #cube-container { width: 100% !important; height: 100% !important; 
         <h3>🧩 手势 · 缓冲区 (LL')</h3>
         <div class="hl"><span class="k"><kbd>LL'</kbd>+1</span><span class="d">主树 <code>cube-tree.json</code></span></div>
         <div class="hl"><span class="k"><kbd>LL'</kbd>+2~9</span><span class="d">切到缓冲区槽 2–9 (空槽也切 = 空的可编辑视图)</span></div>
-        <div class="tip">槽 ↔ 文件互不绑定: 从 📄 文件列表选文件 = 复制一份进当前槽; 不同槽可导入同一文件; 编辑只写缓冲区私有缓存, <b>📤导出</b> 才写回来源文件。</div>
+        <div class="tip">槽 ↔ 文件互不绑定: 在 📄 文件列表选中文件后点「📥 导入选中」= 复制一份进当前槽; 不同槽可导入同一文件; 编辑只写缓冲区私有缓存, <b>📤导出</b> 才写回来源文件。</div>
       </div>
 
       <div class="help-card">
@@ -1688,7 +1689,7 @@ html.ov-mode #cube-container { width: 100% !important; height: 100% !important; 
 <script src="lib/binder/boardui.js?v=modal-001"></script>
 <script src="lib/binder/modelib.js?v=202609132330"></script>
 <script src="lib/binder/winmode.js?v=modal-001"></script>
-<script src="lib/binder/nav2d.js?v=keys-001"></script>
+<script src="lib/binder/nav2d.js?v=import-001"></script>
 
 <!-- ============================================================ -->
 <!-- BIND MODE OVERLAY                                            -->

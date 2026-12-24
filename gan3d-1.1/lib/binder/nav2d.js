@@ -642,6 +642,8 @@
   let curBufId = 'main';
   let curBufName = 'cube-tree.json';
   let curBufLabel = '';
+  // 📄 文件列表里"已选但尚未导入"的文件: 选完不再自动导入(防误覆盖当前缓冲区), 点「📥 导入选中」才导入
+  let pendingImportFile = null;
 
   let __filesSeq = 0, __slotsSeq = 0;    // 🛡 并发刷新护栏: 只认最后一次请求 (否则旧响应会把新列表盖回去)
 
@@ -655,12 +657,19 @@
       o.value = b.id;
       o.textContent = (i + 1) + '. ' + (b.active ? '● ' : '') + (b.label || b.name) + ' · ' + b.blocks + '块';
       o.title = b.file + '\n' + b.blocks + ' 块 · ' + new Date(b.mtime).toLocaleString()
-        + '\n点选 = 导入到当前缓冲区 (复制一份, 与文件不绑定)'
+        + '\n选中 = 只记下选择 (不自动导入); 点「📥 导入选中」才复制导入当前缓冲区 (与文件不绑定)'
         + '\n✎改名 / 🗑删 作用于这个文件';
       if (b.active) o.selected = true;
       sel.appendChild(o);
     });
     if (pickId) sel.value = pickId;
+    // 🔒 已选待导入的文件: 刷新列表/切缓冲区后仍保持选中 (不被 active 项冲掉)
+    if (pendingImportFile) {
+      try {
+        var hasOpt = Array.prototype.some.call(sel.options, function (o) { return o.value === pendingImportFile; });
+        if (hasOpt) sel.value = pendingImportFile; else pendingImportFile = null;
+      } catch (e) {}
+    }
   }
   function loadFiles(pickId) {
     const seq = ++__filesSeq;
@@ -722,6 +731,7 @@
     fetch('/api/trees/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: fileId }) })
       .then(r => r.json()).then(function (d) {
         if (!d || d.error) { showNavToast('⚠ 导入失败: ' + ((d && d.error) || ''), true); return; }
+        pendingImportFile = null;
         showNavToast('📥 已导入到槽' + d.slot + ' 「' + (d.label || '') + '」 · ' + d.blocks + ' 块');
         if (window.nav2dInvalidate3DNode) window.nav2dInvalidate3DNode();
         fetchTree(function () {
@@ -731,6 +741,14 @@
           loadFiles();
         });
       }).catch(function () { showNavToast('⚠ 导入请求失败', true); });
+  }
+
+  // 📥 显式导入: 把「📄 文件」下拉里选中的文件导入到当前缓冲区 (选完文件/缓冲区后不再自动导入)
+  function importSelectedFile() {
+    const sel = $('cnb-buf');
+    const id = (sel && sel.value) || pendingImportFile || '';
+    if (!id) { showNavToast('⚠ 先在 📄 文件列表选一个文件', true); return; }
+    importFileIntoBuffer(id);
   }
 
   // 📥 上传本地文件 (.json / .md) → 导入当前缓冲区
@@ -949,6 +967,7 @@
     const bn = $('be-newsub');  if (bn) bn.addEventListener('click', newSubFromEditor);
     // 🌳 缓冲区 / 文件列表 / 导入导出
     navBtns('import').forEach(function (b) { if (b.dataset.navBound) return; b.dataset.navBound = '1'; b.addEventListener('click', function (e) { e.preventDefault(); importLocalFile(); }); });
+    navBtns('importfile').forEach(function (b) { if (b.dataset.navBound) return; b.dataset.navBound = '1'; b.addEventListener('click', function (e) { e.preventDefault(); importSelectedFile(); }); });
     navBtns('export').forEach(function (b) { if (b.dataset.navBound) return; b.dataset.navBound = '1'; b.addEventListener('click', function (e) { e.preventDefault(); exportTree(); }); });
     navBtns('reload').forEach(function (b) { if (b.dataset.navBound) return; b.dataset.navBound = '1'; b.addEventListener('click', function (e) { e.preventDefault(); switchSlot(curBufId); }); });
     navBtns('close').forEach(function (b) { if (b.dataset.navBound) return; b.dataset.navBound = '1'; b.addEventListener('click', function (e) { e.preventDefault(); closeBuffer(); }); });
@@ -1005,10 +1024,13 @@
       });
     }
 
-    const bufSel = $('cnb-buf');       // 📄 文件列表 → 导入到当前缓冲区 (复制, 不绑定)
+    const bufSel = $('cnb-buf');       // 📄 文件列表 → 只选文件, 不自动导入 (防误覆盖); 点「📥 导入选中」才导入当前缓冲区
     if (bufSel && !bufSel.dataset.bound) {
       bufSel.dataset.bound = '1';
-      bufSel.addEventListener('change', function () { importFileIntoBuffer(bufSel.value); });
+      bufSel.addEventListener('change', function () {
+        pendingImportFile = bufSel.value || null;
+        if (pendingImportFile) showNavToast('📄 已选文件 — 点「📥 导入选中」导入到当前缓冲区');
+      });
     }
     const tabSel = $('cnb-tabs');      // 🧩 缓冲区 → 点谁切谁 (空槽也切)
     if (tabSel && !tabSel.dataset.bound) {
