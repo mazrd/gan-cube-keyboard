@@ -84,7 +84,7 @@ let emacsTuiMode = !!(CONFIG && CONFIG.emacsTui);
 // 这些和弦**会移动光标** → 不做 navUndoRestoreBack(4) 回退 (否则导航被撤销)
 //   RR'UU  = 下钻(保留导航)
 //   L'L'L'L' = ⟲ 返回上一个链接 (自带 gotoBlock 导航, 必须保留)
-const NAV_MODE_CHORD_KEEP_NAV = { "RR'UU": 1, "L'L'L'L'": 1, "DD'UU": 1, "DD'UU'": 1 };   // 整合/分离自带导航回退, 不回退两遍
+const NAV_MODE_CHORD_KEEP_NAV = { "RR'UU": 1, "L'L'L'L'": 1, "DD'UU'": 1 };   // 分离自带导航回退, 不回退两遍 (DD'UU 整合已取消)
 const NAV_MODE_SWITCH_CMDS = {
     '!toggleActionMode': 1, '!backToAction': 1, '!toggleInteractMode': 1,
     '!toggleEmacsMode': 1, '!toggleVocabMode': 1, '!toggleBoardMode': 1
@@ -179,10 +179,10 @@ const NAV_KEY_CHORDS = [
     // 📥 缓冲文件夹 → pi 提取词 → 挂到「📚 词汇」块下
     { seq: ["D", "D'", "D'", "D"],  direct: function () { processInbox(); },        label: '📥 处理缓冲 (DD\'+7)' },
     // 🧩✂️ DD' + 数字 (与 RR'/L'L/R'R/LL' 同款"前缀+数字"编码, 数字用 U/D 轴 2 动)
-    //    1 = D D' U U    → 一键整合 (本面其他方块 → 选中方块的子体)
+    //    ⚠️ 原「一键整合」DD'UU (DD'+1) 已取消 — 容易误触 (用户 2026-12-25 要求)。
+    //       整合仍可经 ⚡能力预置 › ⚙功能 › 🧩 一键整合 方块 (__integrate__) 手动执行。
     //    2 = D D' U U'   → 一键分离 (选中方块的子体 → 散回本面空槽)
     //    ⚠️ 不用裸 DDDD: DD 开头是"选面" ✗ (用户反馈)
-    { seq: ["D", "D'", "U", "U"],   direct: function () { cubeIntegrate(); }, label: '🧩 一键整合 (DD\'+1)' },
     { seq: ["D", "D'", "U", "U'"],  direct: function () { cubeSplit(); },     label: '✂️ 一键分离 (DD\'+2)' },
     // ⏺ 魔方 GIF 录制: 3=开始(再按=停止并保存) 4=停止并保存
     { seq: ["D", "D'", "U'", "U"],  direct: function () { cubeRecStart(); },   label: '⏺ 开始/停止录制 (DD\'+3)' },
