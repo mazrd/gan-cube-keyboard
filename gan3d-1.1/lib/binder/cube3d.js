@@ -2335,6 +2335,44 @@ function initCube() {
     try {
       const _ovBuf = { a: null };
       let _ovLastKey = '';
+      // 🌀 旋转/视角动画期间: 窗口固定成一个「安全方形」, 不跟着剪影每帧 resize / 平移 (那会造成抖动)。
+      //    安全尺寸 = 用魔方顶点包围球半径 R + 当前相机距离/fov 算出的最大投影半幅 × 2 (±任意朝向都装得下)。
+      //    busy 期间只增不减 (锁定): 相机若在动画中靠近(魔方变大)就补大到新的安全值, 但不缩小 → 不会来回抖。
+      let _ovSafeLocked = 0;
+      let _ovIdleSince = 0;
+      let _ovRadius = 0, _ovRadiusTs = 0;
+      function _ovBoundRadius() {
+        const now = performance.now();
+        if (_ovRadius > 0 && now - _ovRadiusTs < 3000) return _ovRadius;
+        try {
+          const v = new THREE.Vector3(); let R = 0;
+          cubeGroup.updateMatrixWorld(true);
+          cubeGroup.traverse(function (o) {
+            if (!(o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.position)) return;
+            const pos = o.geometry.attributes.position;
+            for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); const l = v.length(); if (l > R) R = l; }
+          });
+          _ovRadius = R; _ovRadiusTs = now;
+        } catch (e) {}
+        return _ovRadius;
+      }
+      function _ovSafeSquare() {
+        try {
+          const R = _ovBoundRadius(); if (!(R > 0)) return 0;
+          const d = cubeCamera.position.length(); if (d <= R * 1.02) return 0;
+          const ndc = Math.tan(Math.asin(Math.min(0.98, R / d))) / Math.tan(cubeCamera.fov * Math.PI / 360);
+          const px = ndc * cubeRenderer.domElement.getBoundingClientRect().height;
+          return Math.min(1600, Math.ceil(px) + 4);
+        } catch (e) { return 0; }
+      }
+      function _ovBusy() {
+        try {
+          if (cubeGroup && cubeGroup.quaternion && cubeGroup.quaternion._target &&
+              cubeGroup.quaternion.angleTo(cubeGroup.quaternion._target) > 1e-4) return true;
+          if (_viewTween || _viewAuto || _dragging) return true;
+        } catch (e) {}
+        return false;
+      }
       function _ovCropTick() {
         try {
           if (!cubeRenderer || !cubeCamera || !cubeGroup) return;
@@ -2357,8 +2395,19 @@ function initCube() {
           const leftExt = Math.max(0, cx - minx) * sx, rightExt = Math.max(0, maxx - cx) * sx;
           const upExt = Math.max(0, maxy - cy) * sy, downExt = Math.max(0, cy - miny) * sy;
           const pad = 2;
-          const w = Math.ceil(leftExt + rightExt) + pad * 2, h = Math.ceil(upExt + downExt) + pad * 2;
-          const dx = Math.round((rightExt - leftExt) / 2), dy = Math.round((downExt - upExt) / 2);
+          let w = Math.ceil(leftExt + rightExt) + pad * 2, h = Math.ceil(upExt + downExt) + pad * 2;
+          let dx = Math.round((rightExt - leftExt) / 2), dy = Math.round((downExt - upExt) / 2);
+          // 🌀 旋转中 → 安全方形 (居中, 无平移) → 窗口不再抖; 转完 (idle) 再收紧到剪影
+          if (_ovBusy()) {
+            _ovIdleSince = 0;
+            const safe = _ovSafeSquare();
+            if (safe > _ovSafeLocked) _ovSafeLocked = safe;
+            if (_ovSafeLocked) { w = _ovSafeLocked; h = _ovSafeLocked; dx = 0; dy = 0; }
+          } else {
+            _ovSafeLocked = 0;
+            if (!_ovIdleSince) _ovIdleSince = Date.now();
+            if (Date.now() - _ovIdleSince < 160) return;   // 等停稳 160ms 再收紧, 避免收尾时连跳两次
+          }
           const key = w + 'x' + h + '@' + dx + ',' + dy;
           if (key === _ovLastKey) return;
           _ovLastKey = key;
