@@ -7174,7 +7174,7 @@ const server = http.createServer((req, res) => {
                 delay += 250;
             } else if (kind === 'hex') {          // 直接发原始字节 (如 PageUp/PageDown 的终端序列)
                 setTimeout(() => {
-                    try { require('child_process').execSync('tmux send-keys -t ' + shq(pane) + ' -H ' + String(val).trim(), { timeout: 4000 }); }
+                    try { require('child_process').execSync('tmux send-keys -t ' + tmuxArg(pane) + ' -H ' + String(val).trim(), { timeout: 4000 }); }
                     catch (e) { console.log('[HEX] × ' + e.message); }
                 }, delay);
                 delay += 150;
@@ -7262,17 +7262,25 @@ const server = http.createServer((req, res) => {
     // 找到 tmux 里正在跑 emacs 的 pane → 对它发真实按键 (= 手打)
     function tmuxEmacsPane() {
         try {
-            const out = shRun("tmux list-panes -a -F '#{pane_id}|#{pane_current_command}'", 4000);
+            // ⚠ cmd.exe 里单引号不是引号、| 会被当管道 → Windows 必须用双引号 (bash 下双引号也 OK)
+            const out = shRun('tmux list-panes -a -F "#{pane_id}|#{pane_current_command}"', 4000);
             for (const line of out.split('\n')) {
                 const [pid, cmd] = line.split('|');
-                if (cmd && cmd.indexOf('emacs') === 0) return pid;
+                // 🪟 Windows 下 pane_current_command 是全路径 (C:\\tools\\emacs-30.1\\bin\\emacs.exe) → 取 basename 再比
+                const base = String(cmd || '').split(/[\\/]/).pop().toLowerCase();
+                if (base.indexOf('emacs') === 0) return pid;
             }
         } catch (e) {}
         return null;
     }
+    // 🪟 Windows(cmd.exe): 给 tmux 的参数用双引号; Linux/mac 保持单引号
+    function tmuxArg(v) {
+        if (!IS_WIN) return shq(v);
+        return '"' + String(v).replace(/"/g, '') + '"';
+    }
     function tmuxKeys(pane, tokens, literal) {
-        if (literal) shRun('tmux send-keys -t ' + shq(pane) + ' -l ' + shq(tokens), 6000);
-        else shRun('tmux send-keys -t ' + shq(pane) + ' ' + tokens.split(/\s+/).filter(Boolean).map(shq).join(' '), 6000);
+        if (literal) shRun('tmux send-keys -t ' + tmuxArg(pane) + ' -l ' + tmuxArg(tokens), 6000);
+        else shRun('tmux send-keys -t ' + tmuxArg(pane) + ' ' + tokens.split(/\s+/).filter(Boolean).map(tmuxArg).join(' '), 6000);
     }
 
     function fillCmds(sub, cmds) {
