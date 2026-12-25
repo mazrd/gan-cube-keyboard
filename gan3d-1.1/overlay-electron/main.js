@@ -106,8 +106,14 @@ function clearPos() {
   state.pos = null;
   try { fs.unlinkSync(POS_FILE); } catch (e) {}
 }
-function winSize() {
+let ovCrop = null;   // 🪟 浮窗模式: 页面按 3D 魔方实际剪影报上来的窗口尺寸 {w,h} (POST /ov-crop) → 透明边界贴合魔方
+let ovView = null;   // 🪟 视图中心 (屏幕坐标): 画布容器中心 = 魔方投影中心; 裁剪窗口绕它按 dx/dy 偏移
+function baseWinSize() {
   return [Math.max(60, Math.round(760 * state.size)), Math.max(60, Math.round(780 * state.size))];
+}
+function winSize() {
+  if (ovCrop && ovCrop.w > 0 && ovCrop.h > 0) return [ovCrop.w, ovCrop.h];
+  return baseWinSize();
 }
 function centeredBounds() {
   const [w, h] = winSize();
@@ -125,6 +131,17 @@ function applyOpacity() {
   try {
     win.webContents.executeJavaScript(
       "(function(){var e=document.getElementById('cube-panel');if(e)e.style.opacity='" + state.opacity + "';})()"
+    ).catch(function () {});
+  } catch (e) {}
+}
+// 🪟 浮窗模式: 把「画布基准尺寸」告诉页面 (ov-mode 下 zoom=1 + #cube-container 固定为 760×780*size 视觉像素;
+//    窗口只是裁切 → 渲染一像素不变, 窗口收紧到魔方剪影)
+function applyCanvasVars() {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const cw = Math.round(760 * state.size), ch = Math.round(780 * state.size);
+    win.webContents.executeJavaScript(
+      "(function(){try{var s=document.documentElement.style;s.setProperty('--ov-cw','" + cw + "px');s.setProperty('--ov-ch','" + ch + "px');var c2=document.getElementById('cube-container');if(c2)c2.style.transform='';}catch(e){}})()"
     ).catch(function () {});
   } catch (e) {}
 }
@@ -163,6 +180,14 @@ function toggleOverlay() {
   if (state.visible) hideOverlay(); else showOverlay();
   return state.visible;
 }
+// 拖完窗口后: 由窗口中心反推视图中心 (窗口中心 = 视图中心 + dx,dy)
+function syncOvView() {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const b = win.getBounds();
+    ovView = { x: Math.round(b.x + b.width / 2 - (ovCrop ? ovCrop.dx : 0)), y: Math.round(b.y + b.height / 2 - (ovCrop ? ovCrop.dy : 0)) };
+  } catch (e) {}
+}
 function applySettings(size, opacity) {
   let sizeChanged = false, changed = false;
   if (typeof size === 'number' && isFinite(size)) {
@@ -175,7 +200,10 @@ function applySettings(size, opacity) {
   }
   if (sizeChanged) {
     clearPos();            // 改大小 → 回屏幕中央
+    ovCrop = null;         // 基准尺寸变了 → 旧的剪影尺寸作废, 由页面重新上报
+    ovView = null;
     if (win) win.setBounds(centeredBounds());
+    applyCanvasVars();
   }
   if (changed && state.visible) applyOpacity();
 }
@@ -201,7 +229,8 @@ function startDrag() {
       }
       // ⚠ 不能用 setPosition: Windows 125% DPI 缩放下每次调用都会让窗口慢慢变大 (越拖越大)
       //    用 setBounds 显式给固定 width/height (原尺寸) → 不再增长
-      const sz = winSize();   // 固定用 settings 的 size 算出的尺寸 (避免 DIP 舍入累积: 380→382→…)
+      // 🪟 浮窗模式窗口尺寸会被 /ov-crop 按剪影收紧 → 用拖动开始时的实际 bounds 尺寸, 不再用固定 winSize()
+      const sz = [b.width, b.height];
       win.setBounds({ x: nx, y: ny, width: sz[0], height: sz[1] });
     } catch (e) {}
   }, 8);
@@ -215,7 +244,7 @@ function stopDrag() {
   const moved = dragState.moved;
   dragState = null;
   console.log('dragend bounds=' + JSON.stringify(win.getBounds()));
-  if (moved) savePos();   // 单击(未移动)不改保存位置
+  if (moved) { savePos(); syncOvView(); }   // 单击(未移动)不改保存位置
 }
 
 function sendJson(res, obj) {
@@ -256,6 +285,31 @@ const server = http.createServer(function (req, res) {
     }
   }
   if (req.method === 'POST') {
+    if (u === '/ov-crop') {
+      // 🪟 浮窗裁剪: 页面报来 3D 魔方的实际剪影尺寸 → 窗口以「当前中心」为准收紧 (中心不动)
+      let body = '';
+      req.on('data', function (c) { body += c; });
+      req.on('end', function () {
+        try {
+          if (!win || win.isDestroyed()) return sendJson(res, { ok: false, err: 'no window' });
+          const j = JSON.parse(body || '{}');
+          const w = Math.round(+j.w || 0), h = Math.round(+j.h || 0);
+          const dx = Math.round(+j.dx || 0), dy = Math.round(+j.dy || 0);
+          if (!(w >= 80 && h >= 80 && w <= 1600 && h <= 1600)) return sendJson(res, { ok: false, err: 'bad size' });
+          if (dragState) return sendJson(res, { ok: true, skipped: 'drag' });
+          ovCrop = { w: w, h: h, dx: dx, dy: dy };
+          const rb = win.getBounds();
+          if (!ovView) ovView = { x: Math.round(rb.x + rb.width / 2), y: Math.round(rb.y + rb.height / 2) };
+          const nx = Math.round(ovView.x + dx - w / 2), ny = Math.round(ovView.y + dy - h / 2);
+          if (rb.x === nx && rb.y === ny && rb.width === w && rb.height === h) return sendJson(res, { ok: true, same: true });
+          win.setBounds({ x: nx, y: ny, width: w, height: h });
+          try { savePos(); } catch (e) {}
+          console.log('[CROP] ' + rb.width + 'x' + rb.height + ' → ' + w + 'x' + h + ' @ ' + nx + ',' + ny);
+          sendJson(res, { ok: true, w: w, h: h, x: nx, y: ny });
+        } catch (e) { sendJson(res, { ok: false, err: e.message }); }
+      });
+      return;
+    }
     if (u === '/eval') {
       // 🧪 诊断用: 在页面执行一段 JS 并回结果 (仅 127.0.0.1 控制口)
       if (!win || win.isDestroyed()) return sendJson(res, { ok: false, err: 'no window' });
@@ -343,7 +397,8 @@ function createWindow() {
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.loadURL(PAGE);
-  win.webContents.on('did-finish-load', function () { applyOpacity(); });
+  // 页面重载后容器重新居中于窗口 (transform 丢失) → 视图中心回到窗口中心, 旧的 ovView 作废, 等页面重新上报
+  win.webContents.on('did-finish-load', function () { ovView = null; applyCanvasVars(); applyOpacity(); });
   // 🩺 看门狗事件 (见文件上方说明)
   win.webContents.on('did-finish-load', function () { hbMiss = 0; console.log('[WATCHDOG] page loaded'); });
   win.webContents.on('did-fail-load', function (e, code, desc, url) { console.log('[WATCHDOG] did-fail-load ' + code + ' ' + desc + ' ' + url); });

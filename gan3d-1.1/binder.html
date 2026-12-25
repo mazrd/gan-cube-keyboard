@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
@@ -1208,7 +1208,10 @@ html.ov-mode #win-grid,
 html.ov-mode #reader-overlay,
 html.ov-mode .modal-overlay { display: none !important; }
 html.ov-mode #cube-panel { top: 0 !important; left: 0; right: 0; bottom: 0; background: transparent !important; border: none !important; }
-html.ov-mode #cube-container { width: 100% !important; height: 100% !important; }
+/* 🪟 透明边界收紧: 浮窗下 zoom 强制 1, 画布容器固定为「基准」尺寸 (760×780*size, 主进程写 --ov-cw/--ov-ch),
+   窗口只是裁切 → 3D 渲染尺寸不变; 容器在窗口中居中 → 裁掉四周透明边 (窗口尺寸由主进程 POST /ov-crop 按剪影设) */
+html.ov-mode { zoom: 1 !important; }
+html.ov-mode #cube-container { width: var(--ov-cw, 380px) !important; height: var(--ov-ch, 390px) !important; flex: 0 0 auto !important; }
 </style>
 </head>
 <body class="tree-only">

@@ -2328,6 +2328,56 @@ function initCube() {
   };
   setTimeout(function(){ if (window._resizeCube) window._resizeCube(); }, 50);
   window.addEventListener('resize', function(){ if (window._resizeCube) window._resizeCube(); });
+
+  // 🪟 浮窗模式: 把窗口透明边界收紧到 3D 魔方的实际剪影 (读 alpha 像素求包围盒 → 上报主进程 POST /ov-crop)
+  //    画布容器固定为基准尺寸 (binder.html ov-mode CSS), 窗口只是裁切 → 渲染/视角/大小完全不变。
+  if (document.documentElement.classList.contains('ov-mode')) {
+    try {
+      const _ovBuf = { a: null };
+      let _ovLastKey = '';
+      function _ovCropTick() {
+        try {
+          if (!cubeRenderer || !cubeCamera || !cubeGroup) return;
+          const gl = cubeRenderer.getContext();
+          const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;
+          if (!bw || !bh) return;
+          if (!_ovBuf.a || _ovBuf.a.length !== bw * bh * 4) _ovBuf.a = new Uint8Array(bw * bh * 4);
+          cubeRenderer.render(cubeGroup.parent, cubeCamera);
+          gl.readPixels(0, 0, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, _ovBuf.a);
+          let minx = bw, maxx = -1, miny = bh, maxy = -1;
+          for (let y = 0; y < bh; y += 2) for (let x = 0; x < bw; x += 2) {
+            if (_ovBuf.a[(y * bw + x) * 4 + 3] > 8) { if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y; }
+          }
+          if (maxx < 0) return;
+          const rc = cubeRenderer.domElement.getBoundingClientRect();
+          const sx = rc.width / bw, sy = rc.height / bh;
+          // 相对「视图中心」(画布中心) 的各向伸出量 → 窗口四边各自贴合剪影 (透视下剪影上下不对称, 不能对称裁)
+          // ⚠ gl.readPixels 的 y=0 在底部: miny=最底, maxy=最顶
+          const cx = bw / 2, cy = bh / 2;
+          const leftExt = Math.max(0, cx - minx) * sx, rightExt = Math.max(0, maxx - cx) * sx;
+          const upExt = Math.max(0, maxy - cy) * sy, downExt = Math.max(0, cy - miny) * sy;
+          const pad = 2;
+          const w = Math.ceil(leftExt + rightExt) + pad * 2, h = Math.ceil(upExt + downExt) + pad * 2;
+          const dx = Math.round((rightExt - leftExt) / 2), dy = Math.round((downExt - upExt) / 2);
+          const key = w + 'x' + h + '@' + dx + ',' + dy;
+          if (key === _ovLastKey) return;
+          _ovLastKey = key;
+          // 窗口中心被主进程挪到 (视图中心 + dx,dy) → 把画布容器反向平移 (-dx,-dy), 让「视图中心」保持在原位
+          // (容器本来 flex 居中于窗口: 窗口中心 = 视图中心 + dx,dy → 平移后容器中心 = 视图中心 ✓)
+          try {
+            const cont = cubeRenderer.domElement.parentElement;
+            if (cont) cont.style.transform = (dx || dy) ? ('translate(' + (-dx) + 'px,' + (-dy) + 'px)') : '';
+          } catch (e) {}
+          fetch('http://127.0.0.1:8767/ov-crop', { method: 'POST', body: JSON.stringify({ w: w, h: h, dx: dx, dy: dy }) })
+            .then(function (r) { return r.json(); }).then(function (j) { if (j && j.skipped) _ovLastKey = ''; }).catch(function () {});
+        } catch (e) {}
+      }
+      // 40ms 轮询 (一次扫描 ~1-2ms): 面切换的旋转是 0.3s 级的 slerp, 要足够快才跟得上「对角线剪影」的峰值,
+      // 否则旋转途中窗口比魔方小 → 边缘会被裁掉 (不影响渲染, 但看起来是缺角)
+      setInterval(_ovCropTick, 40);
+      setTimeout(_ovCropTick, 800);
+    } catch (e) {}
+  }
 }
 
 function setCubeInfo(text) {
