@@ -84,7 +84,7 @@ let emacsTuiMode = !!(CONFIG && CONFIG.emacsTui);
 // 这些和弦**会移动光标** → 不做 navUndoRestoreBack(4) 回退 (否则导航被撤销)
 //   RR'UU  = 下钻(保留导航)
 //   L'L'L'L' = ⟲ 返回上一个链接 (自带 gotoBlock 导航, 必须保留)
-const NAV_MODE_CHORD_KEEP_NAV = { "RR'UU": 1, "L'L'L'L'": 1, "DD'UU'": 1 };   // 分离自带导航回退, 不回退两遍 (DD'UU 整合已取消)
+const NAV_MODE_CHORD_KEEP_NAV = { "RR'UU": 1, "L'L'L'L'": 1 };   // 只保留 下钻 / 返回链接 (DD' 家族和弦已全部取消)
 const NAV_MODE_SWITCH_CMDS = {
     '!toggleActionMode': 1, '!backToAction': 1, '!toggleInteractMode': 1,
     '!toggleEmacsMode': 1, '!toggleVocabMode': 1, '!toggleBoardMode': 1
@@ -175,18 +175,9 @@ const NAV_KEY_CHORDS = [
     // 📁 文件树专属 (仅文件树挂载时生效, 见 fileTreeXlsxExport/Import 内的判断)
     // ⚠️ 原为 UU'UU' — 与用户的 ctrl+alt+n 快捷键冲突 → 改 UU'U'U (第 4 动为 U, 与 Return 的 U' 区分开 ✓)
     { seq: ["U", "U'", "U'", "U"],  direct: function () { fileTreeXlsxExport(); },  label: '📤 文件→XLSX' },
-    { seq: ["D", "D'", "D", "D'"],  direct: function () { fileTreeXlsxImport(); },  label: '📥 XLSX→文件' },
-    // 📥 缓冲文件夹 → pi 提取词 → 挂到「📚 词汇」块下
-    { seq: ["D", "D'", "D'", "D"],  direct: function () { processInbox(); },        label: '📥 处理缓冲 (DD\'+7)' },
-    // 🧩✂️ DD' + 数字 (与 RR'/L'L/R'R/LL' 同款"前缀+数字"编码, 数字用 U/D 轴 2 动)
-    //    ⚠️ 原「一键整合」DD'UU (DD'+1) 已取消 — 容易误触 (用户 2026-12-25 要求)。
-    //       整合仍可经 ⚡能力预置 › ⚙功能 › 🧩 一键整合 方块 (__integrate__) 手动执行。
-    //    2 = D D' U U'   → 一键分离 (选中方块的子体 → 散回本面空槽)
-    //    ⚠️ 不用裸 DDDD: DD 开头是"选面" ✗ (用户反馈)
-    { seq: ["D", "D'", "U", "U'"],  direct: function () { cubeSplit(); },     label: '✂️ 一键分离 (DD\'+2)' },
-    // ⏺ 魔方 GIF 录制: 3=开始(再按=停止并保存) 4=停止并保存
-    { seq: ["D", "D'", "U'", "U"],  direct: function () { cubeRecStart(); },   label: '⏺ 开始/停止录制 (DD\'+3)' },
-    { seq: ["D", "D'", "U'", "U'"], direct: function () { cubeRecStop(); },    label: '⏹ 停止录制并保存 (DD\'+4)' },
+    // ⛔ DD' 家族 4 动和弦 — 全部取消绑定 (容易误触, 用户 2026-12-25 指定):
+    //    一键整合 DD'UU · 一键分离 DD'UU' · 录制 DD'U'U / DD'U'U' · XLSX→文件 DD'DD · 处理缓冲 DD'D'D
+    //    (对应功能仍可经 方块/菜单/API 手动执行: cubeIntegrate/cubeSplit/cubeRecStart/cubeRecStop/fileTreeXlsxImport/processInbox)
     // ● 方块圆点标记 (D'D+数字): 3=绿 4=黄 5=红 6=清除 — 作用于当前选中的方块
     //    (⚠️ 原用 DD'+数字, 与整合/分离/XLSX 家族冲突 → 改 D'D 前缀, 用户指定)
     { seq: ["D'", "D", "U'", "U"],  direct: function () { setBlockDot('green'); },  label: '● 绿标 (D\'D+3)' },
