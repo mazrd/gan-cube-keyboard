@@ -1212,6 +1212,17 @@ html.ov-mode #cube-panel { top: 0 !important; left: 0; right: 0; bottom: 0; back
    窗口只是裁切 → 3D 渲染尺寸不变; 容器在窗口中居中 → 裁掉四周透明边 (窗口尺寸由主进程 POST /ov-crop 按剪影设) */
 html.ov-mode { zoom: 1 !important; }
 html.ov-mode #cube-container { width: var(--ov-cw, 380px) !important; height: var(--ov-ch, 390px) !important; flex: 0 0 auto !important; }
+/* ── 🎚 浮窗外观 (尺寸 / 透明度) 滑条面板 — 只出现在完整网页 (ov-mode 下隐藏) ── */
+#ov-tune { position: fixed; right: 12px; bottom: 12px; z-index: 45; width: 212px; padding: 8px 10px 9px;
+  background: rgba(12,18,30,.9); border: 1px solid #2c4258; border-radius: 10px;
+  box-shadow: 0 4px 18px rgba(0,0,0,.45); color: #cfe0f5; font: 12px/1.4 ui-monospace, Consolas, monospace; }
+#ov-tune .ovt-h { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 2px; }
+#ov-tune .ovt-h #ovt-state { font-weight: 400; color: #7c93ad; font-size: 10px; }
+#ov-tune .ovt-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+#ov-tune .ovt-k { width: 44px; flex: 0 0 auto; color: #8fb4d8; }
+#ov-tune input[type=range] { flex: 1 1 auto; min-width: 0; width: 100%; height: 16px; accent-color: #4ea1ff; cursor: pointer; }
+#ov-tune .ovt-v { width: 40px; flex: 0 0 auto; text-align: right; color: #ffd84d; }
+html.ov-mode #ov-tune { display: none !important; }
 </style>
 </head>
 <body class="tree-only">
@@ -1261,6 +1272,13 @@ html.ov-mode #cube-container { width: var(--ov-cw, 380px) !important; height: va
     <option value="bg-d">🌆 暮色红</option>
     <option value="bg-e">🛰 科技网格</option>
   </select>
+</div>
+
+<!-- 🎚 浮窗外观: 尺寸 / 透明度 滑条 (系统悬浮窗 8767, 实时生效; ov-mode 下隐藏) -->
+<div id="ov-tune" title="系统悬浮窗外观 (实时生效)">
+  <div class="ovt-h"><span>🎚 浮窗外观</span><span id="ovt-state">—</span></div>
+  <div class="ovt-row"><span class="ovt-k">尺寸</span><input id="ovt-size" type="range" min="10" max="150" step="1" value="50" autocomplete="off"><span class="ovt-v" id="ovt-size-v">50%</span></div>
+  <div class="ovt-row"><span class="ovt-k">透明度</span><input id="ovt-op" type="range" min="10" max="100" step="1" value="76" autocomplete="off"><span class="ovt-v" id="ovt-op-v">76%</span></div>
 </div>
 
 <!-- ============================================================ -->
@@ -1764,6 +1782,7 @@ html.ov-mode #cube-container { width: var(--ov-cw, 380px) !important; height: va
 <script src="lib/binder/reader.js?v=gesture-001"></script>
 <script src="lib/binder/gesture-lights.js?v=lights-002"></script>
 <script src="lib/binder/selfheal.js?v=heal-005"></script>
+<script src="lib/binder/ovtune.js?v=ovtune-001"></script>
 <script>
 /* 🎯 焦点交还 (仅在嵌入 DSH 侧栏时): 点完魔方/按钮后把焦点还给父窗口的对话框,
    这样手势触发的快捷键/文本能直接进输入框, 不用先点一下输入框。
