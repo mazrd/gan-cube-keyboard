@@ -134,9 +134,28 @@ function showOverlay() {
   win.showInactive();
   state.visible = true;
   applyOpacity();
+  // 🐛 根因 (Electron 45 bug, electron/electron#56379):
+  //    focusable:false + backgroundThrottling:false 的窗口, 在 hide() → show()/showInactive() 之后,
+  //    内部子窗口 Chrome_RenderWidgetHostHWND 保持 hidden → 鼠标按键 (mousedown / WM_LBUTTONDOWN) 不再送到
+  //    页面、也不进 hookWindowMessage 回调; mousemove / mouseup 仍正常 → 表现 = "拖不动, 但悬停照常"。
+  //    (isWindowMessageHooked 仍报 true; 重新 hook 无效; document.visibilityState 还是 visible)
+  //    Workaround (issue 里给的): show 之后把窗口尺寸改 1px 再还原 → 子窗口重新可见 → 输入恢复。
+  nudgeResizeForInput();
+  console.log('[SHOW] showInactive() → visible=true (input nudge applied)');
+}
+// 🩹 触发 Chromium 重新校验输入区域: 宽 -1px 再还原 (尺寸/位置最终与原来一致; 见 electron#56379)
+function nudgeResizeForInput() {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const b = win.getBounds();
+    win.setBounds({ x: b.x, y: b.y, width: Math.max(1, b.width - 1), height: b.height });
+    win.setBounds(b);
+    console.log('[SHOW] input nudge: width ' + b.width + ' → ' + Math.max(1, b.width - 1) + ' → ' + b.width);
+  } catch (e) {}
 }
 function hideOverlay() {
   if (!win) return;
+  console.log('[HIDE] win.hide()');
   win.hide();
   state.visible = false;
 }
@@ -227,7 +246,9 @@ const server = http.createServer(function (req, res) {
         wc.executeJavaScript("(function(){var m=(window.performance&&window.performance.memory)?Math.round(window.performance.memory.usedJSHeapSize/1048576):-1;return {hb:(window.__cubeHb||0),heap:m,ws:(window.__cubeWsState?window.__cubeWsState():-9),hidden:document.hidden,selfheal:!!window.__selfhealLoaded,navKeys:!!window.__navKeysBound};})()", true),
         new Promise(function (_, rej) { setTimeout(function () { rej(new Error('diag timeout')); }, 3000); })
       ]).then(function (r) {
-        sendJson(res, { ok: true, latency: Date.now() - t0, page: r, hbMiss: hbMiss, hbLastOk: hbLastOk, reloadCount: hbReloadCount, lastReload: hbLastReload, visible: state.visible, isLoading: wc.isLoading(), crashed: wc.isCrashed(), url: wc.getURL(), pid: process.pid });
+        sendJson(res, { ok: true, latency: Date.now() - t0, page: r, hbMiss: hbMiss, hbLastOk: hbLastOk, reloadCount: hbReloadCount, lastReload: hbLastReload, visible: state.visible, isLoading: wc.isLoading(), crashed: wc.isCrashed(), url: wc.getURL(), pid: process.pid,
+          hooks: (function () { try { return { down: win.isWindowMessageHooked(0x0201), up: win.isWindowMessageHooked(0x0202) }; } catch (e) { return null; } })(), dragState: !!dragState,
+          winst: { isVisible: win.isVisible(), alwaysOnTop: win.isAlwaysOnTop(), minimized: win.isMinimized(), focused: win.isFocused(), bounds: win.getBounds() } });
       }, function (e) {
         sendJson(res, { ok: false, err: e.message, latency: Date.now() - t0, hbMiss: hbMiss, reloadCount: hbReloadCount, pid: process.pid });
       });
@@ -235,6 +256,22 @@ const server = http.createServer(function (req, res) {
     }
   }
   if (req.method === 'POST') {
+    if (u === '/eval') {
+      // 🧪 诊断用: 在页面执行一段 JS 并回结果 (仅 127.0.0.1 控制口)
+      if (!win || win.isDestroyed()) return sendJson(res, { ok: false, err: 'no window' });
+      let body = '';
+      req.on('data', function (c) { body += c; });
+      req.on('end', function () {
+        try {
+          const js = JSON.parse(body || '{}').js || '';
+          Promise.race([
+            win.webContents.executeJavaScript(js, true),
+            new Promise(function (_, rej) { setTimeout(function () { rej(new Error('eval timeout')); }, 4000); })
+          ]).then(function (r) { sendJson(res, { ok: true, result: r }); }, function (e) { sendJson(res, { ok: false, err: e.message }); });
+        } catch (e) { sendJson(res, { ok: false, err: e.message }); }
+      });
+      return;
+    }
     if (u === '/show') { showOverlay(); return sendJson(res, { ok: true, visible: state.visible }); }
     if (u === '/hide') { hideOverlay(); return sendJson(res, { ok: true, visible: state.visible }); }
     if (u === '/toggle') { toggleOverlay(); return sendJson(res, { ok: true, visible: state.visible }); }
@@ -276,6 +313,19 @@ function startWS() {
     } catch (e) { setTimeout(connect, 3000); }
   };
   connect();
+}
+
+function installHooks() {
+  if (!win || win.isDestroyed()) return;
+  try {
+    try { win.unhookWindowMessage(0x0201); } catch (e) {}
+    try { win.unhookWindowMessage(0x0202); } catch (e) {}
+    win.hookWindowMessage(0x0201, function () { startDrag(); });
+    win.hookWindowMessage(0x0202, function () { stopDrag(); });
+    console.log('overlay: 主进程鼠标钩子已挂 (0x0201/0x0202)');
+  } catch (e) {
+    console.log('overlay: hookWindowMessage 不可用 → 只靠页面 /drag 路径 (' + (e && e.message) + ')');
+  }
 }
 
 function createWindow() {
@@ -326,13 +376,7 @@ function createWindow() {
   // 🖱 根治拖拽失灵: 在【主进程】直接 hook Windows 鼠标消息 (WM_LBUTTONDOWN=0x0201 / WM_LBUTTONUP=0x0202)
   //    页面 JS 的 mousedown/fetch 路径仍保留(双保险, startDrag 有防重入), 但页面卡死时主进程仍能拖。
   //    (Windows 专用 API; 失败仅打日志不影响其它功能)
-  try {
-    win.hookWindowMessage(0x0201, function () { startDrag(); });
-    win.hookWindowMessage(0x0202, function () { stopDrag(); });
-    console.log('overlay: 主进程鼠标钩子已挂 (拖拽不再依赖页面 JS)');
-  } catch (e) {
-    console.log('overlay: hookWindowMessage 不可用 → 只靠页面 /drag 路径 (' + (e && e.message) + ')');
-  }
+  installHooks();
 }
 
 app.whenReady().then(function () {
