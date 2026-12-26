@@ -10395,7 +10395,7 @@ const server = http.createServer((req, res) => {
             const r = cubeNavigator.step(move);
             const nav = cubeNavigator.snapshot();
 
-            console.log('[nav-move]', String(move), '→', r.event, '| tokBuf=' + JSON.stringify(nav.tokBuf || []), '| expectBlock=' + !!nav.expectBlock, '| face=' + nav.face, '| sel=' + nav.selected, '| stale=' + !!r.staleCleared, '| uiMode=' + uiMode, '| t=' + Date.now());
+            console.log('[nav-move]', String(move), '→', r.event + (r.resynced ? '(resync)' : '') + (r.prefixFiltered ? '(filtered)' : ''), '| tokBuf=' + JSON.stringify(nav.tokBuf || []), '| expectBlock=' + !!nav.expectBlock, '| face=' + nav.face, '| sel=' + nav.selected, '| stale=' + !!r.staleCleared, '| uiMode=' + uiMode, '| t=' + Date.now());
 
             // 📤 RR' 6 (数字6) = 导出: 与网页底栏「📤 导出」按钮完全一致
             //    把【当前缓冲区】写回它的来源文件 (覆盖, 不新建文件); 无来源文件 → 提示先导入/新建

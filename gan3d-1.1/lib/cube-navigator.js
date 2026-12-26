@@ -619,7 +619,7 @@
         });
         return p;
     }
-    function step(move) {
+    function _stepCore(move) {
       move = String(move);
       var r = { snapshot: snapshot() };
 
@@ -822,6 +822,53 @@
       r.event = 'invalid'; r.snapshot = snapshot(); return r;
 
       r.event = 'invalid'; r.snapshot = snapshot(); return r;
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // 🧹 前缀自动过滤 + 失配自愈 (2026-12-26 用户: 转错时不要等超时)
+    //    · partialMs 超时只作兜底;
+    //    · 半截序列若已不可能再拼出任何合法手势 → 立即丢弃 (不再等 partialMs);
+    //    · 两动 token 判 invalid 时, 不把「最后这一动」一起吞掉 → 把它当新开头再解析一次 (转错后下一把立刻生效)
+    // ══════════════════════════════════════════════════════════════════
+    // 常态下这两动不能作为任何 token 的首动 (F' / B' 在非选块期无任何合法第二动)
+    var _PREFIX_DEAD_ATOMS = { "F'": 1, "B'": 1 };
+    function _prefixViable() {
+      try {
+        if (!state.tokBuf || state.tokBuf.length !== 1) return true;
+        if (state.awaitSpecial || state.awaitView || state.awaitJump) return true;
+        var a = state.tokBuf[0];
+        if (state.expectBlock) {
+          // 选块等待中: 该面轴的数字首动 / 选面 / 特殊前缀 才可能
+          if (a === 'L') return false;                 // 选块期 L 起不了 (LL' 只在非选块时)
+          if (blockAxis(curFace()).A === 'U' && (a === "F'" || a === "B'")) return false;
+          return true;
+        }
+        return !_PREFIX_DEAD_ATOMS[a];
+      } catch (e) { return true; }
+    }
+    function _resetPendingToken() {
+      state.tokBuf = [];
+      state.awaitSpecial = false; state.awaitLL = false; state.awaitLL2 = false;
+      state.awaitView = false; state.awaitJump = false;
+      state.partialStart = null;
+    }
+    function step(move) {
+      move = String(move);
+      var r = _stepCore(move);
+      if (r && r.event === 'invalid') {
+        // 🔄 失配自愈: 可能上一动转错留下残渣 → 把这一动当新开头再解析一次 (只重试一次)
+        _resetPendingToken();
+        r = _stepCore(move);
+        if (r && r.event !== 'invalid') r.resynced = true;
+      }
+      // 🔎 立即过滤: 留下的半截已不可能拼出合法手势 → 马上清掉, 不等 partialMs 超时
+      if (r && r.event !== 'invalid' && !_prefixViable()) {
+        _resetPendingToken();
+        r.prefixFiltered = true;
+        r.event = 'invalid';
+        r.snapshot = snapshot();
+      }
+      return r;
     }
 
     /** 分发特殊命令 By name (execute/descend/back/root/cancel/toggle-mode) */
