@@ -41,6 +41,32 @@
     [sz, op].forEach(function (el) {
       el.addEventListener('keydown', function (e) { e.stopPropagation(); });
     });
+
+    // 🪟 显示 / 隐藏 系统悬浮窗按钮 (overlay-electron 8767: /toggle)
+    //   页面在 8765, 浮窗控制在 8767 → 直接 fetch; 8767 回了 Access-Control-Allow-Origin:* → 跨域可读。
+    var tg = $('ovt-toggle');
+    function paintVisible(v) {
+      if (!tg) return;
+      tg.textContent = v ? '🪟 隐藏 浮窗' : '🪟 显示 浮窗';
+    }
+    function toggleOverlay() {
+      fetch('http://127.0.0.1:8767/toggle', { method: 'POST' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j && j.ok) {
+            paintVisible(!!j.visible);
+            st.textContent = j.visible ? '浮窗: 显示' : '浮窗: 隐藏';
+          } else { st.textContent = '✗ 浮窗切换失败'; }
+        })
+        .catch(function () { st.textContent = '✗ 浮窗未运行 (8767)'; });
+    }
+    if (tg) {
+      tg.addEventListener('click', function (e) { e.stopPropagation(); toggleOverlay(); });
+      fetch('http://127.0.0.1:8767/state', { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j && j.ok) paintVisible(!!j.visible); })
+        .catch(function () { /* 浮窗未运行: 保持默认文案 */ });
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

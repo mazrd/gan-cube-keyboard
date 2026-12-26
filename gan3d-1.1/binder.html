@@ -1220,6 +1220,8 @@ html.ov-mode #cube-container { width: 100% !important; height: 100% !important; 
 #ov-tune .ovt-k { width: 44px; flex: 0 0 auto; color: #8fb4d8; }
 #ov-tune input[type=range] { flex: 1 1 auto; min-width: 0; width: 100%; height: 16px; accent-color: #4ea1ff; cursor: pointer; }
 #ov-tune .ovt-v { width: 40px; flex: 0 0 auto; text-align: right; color: #ffd84d; }
+#ov-tune button { flex: 1 1 auto; background: #1b2a40; color: #cfe0f5; border: 1px solid #2c4464; border-radius: 7px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+#ov-tune button:hover { background: #243a58; }
 html.ov-mode #ov-tune { display: none !important; }
 </style>
 </head>
@@ -1277,6 +1279,7 @@ html.ov-mode #ov-tune { display: none !important; }
   <div class="ovt-h"><span>🎚 浮窗外观</span><span id="ovt-state">—</span></div>
   <div class="ovt-row"><span class="ovt-k">尺寸</span><input id="ovt-size" type="range" min="10" max="150" step="1" value="50" autocomplete="off"><span class="ovt-v" id="ovt-size-v">50%</span></div>
   <div class="ovt-row"><span class="ovt-k">透明度</span><input id="ovt-op" type="range" min="10" max="100" step="1" value="76" autocomplete="off"><span class="ovt-v" id="ovt-op-v">76%</span></div>
+  <div class="ovt-row"><button id="ovt-toggle" title="显示 / 隐藏 系统悬浮窗 (8767)">🪟 显示 / 隐藏 浮窗</button></div>
 </div>
 
 <!-- ============================================================ -->
