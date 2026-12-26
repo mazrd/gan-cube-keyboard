@@ -1,0 +1,13 @@
+[Unit]
+Description=GAN Cube Keyboard - server (8765)
+After=network.target
+
+[Service]
+Environment=DISPLAY=:0
+WorkingDirectory=/opt/gan3d
+ExecStart=/usr/local/bin/node /opt/gan3d/server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

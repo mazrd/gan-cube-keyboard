@@ -1,0 +1,13 @@
+[Unit]
+Description=GAN Cube Keyboard - BLE bridge (gan-ble.py)
+After=bluetooth.target
+Wants=bluetooth.target
+
+[Service]
+WorkingDirectory=/opt/gan3d
+ExecStart=/usr/bin/python3 -u /opt/gan3d/gan-ble.py D4:59:E4:C8:B1:6C
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
