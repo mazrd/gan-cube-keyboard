@@ -478,28 +478,62 @@ def _gen4_init_cmds():
 async def run_bleak():
     """扫描 → 连接 → 订阅通知 → 常驻, 断开时返回。"""
     # ① 扫描: 按 MAC 找 (Windows 的 bleak 地址即 MAC)
-    print(f"[BLE] Scanning for {TARGET_MAC} (25s)…")
     dev = None
-    try:
-        dev = await BleakScanner.find_device_by_address(TARGET_MAC, timeout=25.0)
-    except Exception as e:
-        print(f"[BLE] scan error: {e}")
-    if not dev:
-        # 兜底: 按 GAN 服务 UUID 找 (MAC 大小写/格式差异)
-        print("[BLE] 按地址未找到, 按服务 UUID 兜底扫描…")
-        svc_uuids = [_std(u) for u in ALL_SERVICES]
+    scanner = None
+    if sys.platform == 'linux':
+        # 🐧 BlueZ: discovery 一停, Device1 对象就被删 → BleakClient(dev).connect() 报
+        #    "Device with address … could not be found" (板实测)。所以 Linux 上自己 start 一个
+        #    scanner 并保持扫描 (keep-on) 直到连上再 stop。
         try:
-            devices = await BleakScanner.discover(timeout=15.0, service_uuids=svc_uuids)
-            for d in devices:
-                if d.address.upper().replace('-', ':') == TARGET_MAC or any(
-                        _norm(u) in ALL_SERVICES for u in (d.metadata or {}).get('uuids', [])):
-                    dev = d
-                    break
-                if d.name and 'GAN' in (d.name or '').upper():
-                    dev = d
-                    break
+            scanner = BleakScanner()
+            await scanner.start()
+            print(f"[BLE] Scanning for {TARGET_MAC} (25s)…")
+            deadline = time.time() + 25.0
+            while time.time() < deadline and not dev:
+                try:
+                    ds = scanner.get_discovered_devices()
+                    if asyncio.iscoroutine(ds):
+                        ds = await ds
+                except Exception:
+                    ds = []
+                for d in ds or []:
+                    if (getattr(d, 'address', '') or '').upper() == TARGET_MAC:
+                        dev = d
+                        break
+                if not dev:
+                    await asyncio.sleep(0.3)
         except Exception as e:
-            print(f"[BLE] uuid scan error: {e}")
+            print(f"[BLE] scan error: {e}")
+        if not dev:
+            print("[BLE] ✗ Target not found")
+            try:
+                if scanner is not None:
+                    await scanner.stop()
+            except Exception:
+                pass
+            return 'not_found'
+    else:
+        print(f"[BLE] Scanning for {TARGET_MAC} (25s)…")
+        try:
+            dev = await BleakScanner.find_device_by_address(TARGET_MAC, timeout=25.0)
+        except Exception as e:
+            print(f"[BLE] scan error: {e}")
+        if not dev:
+            # 兜底: 按 GAN 服务 UUID 找 (MAC 大小写/格式差异)
+            print("[BLE] 按地址未找到, 按服务 UUID 兜底扫描…")
+            svc_uuids = [_std(u) for u in ALL_SERVICES]
+            try:
+                devices = await BleakScanner.discover(timeout=15.0, service_uuids=svc_uuids)
+                for d in devices:
+                    if d.address.upper().replace('-', ':') == TARGET_MAC or any(
+                            _norm(u) in ALL_SERVICES for u in (d.metadata or {}).get('uuids', [])):
+                        dev = d
+                        break
+                    if d.name and 'GAN' in (d.name or '').upper():
+                        dev = d
+                        break
+            except Exception as e:
+                print(f"[BLE] uuid scan error: {e}")
     if not dev:
         print("[BLE] ✗ Target not found")
         return 'not_found'
@@ -521,10 +555,21 @@ async def run_bleak():
         await client.connect()
     except Exception as e:
         print(f"[BLE] Connect failed: {e}")
+        try:
+            if scanner is not None:
+                await scanner.stop()
+        except Exception:
+            pass
         return 'connect_failed'
 
     connected[0] = True
     print("[BLE] Connected!")
+    if scanner is not None:
+        try:
+            await scanner.stop()
+        except Exception:
+            pass
+        scanner = None
     if dev.name:
         cube_name[0] = dev.name
 
